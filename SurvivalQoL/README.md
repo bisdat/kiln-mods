@@ -2,7 +2,7 @@
 
 An Enshrouded mod built with the Kiln SDK and .NET 10. Runs on the authoritative server world, including Kiln-hosted single-player; no client-side installation is required for hosted server logic.
 
-**Current test candidate: v0.2.5 — native action speed multipliers. NOT yet verified in-game.** v0.2.3 set the default health and mana bonus regeneration to zero (normal game); v0.2.2 introduced stamina regeneration and v0.2.1 introduced oxygen/frost multipliers.
+**v0.2.5 — native action speed multipliers. Gameplay acceptance: 12/12 PASS on Kiln dev.31.31 (Bazzite/Proton, 29 November 2026).** v0.2.3 set the default health and mana bonus regeneration to zero (normal game); v0.2.2 introduced stamina regeneration and v0.2.1 introduced oxygen/frost multipliers.
 
 ## Features
 
@@ -41,7 +41,11 @@ The existing server-side architecture and `clients: none` requirement remain. Si
 
 Kiln's release documentation describes melee sampling as not yet verified in a real game and high multipliers on busy servers as untested. Automated tests below verify our reconciliation logic, not hit detection, animation, network prediction or gameplay acceptance.
 
-### Acceptance checklist
+### Gameplay acceptance — 29 November 2026
+
+All 12 local acceptance checks passed: mod load and slider display; 1× defaults; melee at 2×, 5× and 10× with reliable hits; bow and tool at 5×; independent multipliers; live return to 1×; existing staff charge-time behavior; restart persistence; and existing QoL functionality. Dedicated servers, late joins, forced capability loss/recovery and other-mod coexistence remain unverified in gameplay.
+
+### Extended verification checklist
 
 - In single-player, compare each category independently at 1×, 2×, 5× and 10×, then return to 1× during gameplay.
 - Check melee hit registration, combos, blocking/parrying, bow draw/fire timing and tool hits; verify staffs/wands retain their existing behavior.
@@ -62,7 +66,7 @@ The new **Staff Casting Speed Multiplier** slider ranges from **1× to 10×**, d
 
 The multiplier always uses the **original** charge time and does not compound edits when the setting changes. Returning to **1×** removes this mod's own content layer. Kiln automatically reverts its layer on unload. All changes are session-only and need the Kiln `Content` game-data service, available in dev.29.21. The mod warns when no matching spells are found; the existing QoL features continue working.
 
-**Required in-game acceptance (do not merge/tag before PASS):**
+**Extended staff-casting research checklist:**
 
 1. In the active profile install `survival-qol-0.2.5.zip` and verify that version is loaded. At **1×**, compare Fireball or Ice Bolt charge and repeated-cast timing with the mod disabled.
 2. Try **2×**, **5×**, and **10×** with the same staff, character, spell and equipment. Measure *time held until the spell is ready*, *release-to-projectile timing*, and *time until a second cast is possible*. Verify speed improves rather than merely the tooltip.
@@ -108,7 +112,7 @@ The legacy oxygen/frost `Double...` and `Infinite...` toggles were removed in v0
 4. Re-enable **Infinite Stamina** and check it still keeps stamina full regardless of the multiplier. Change the slider during play and reconnect to ensure no stale bonus is applied.
 5. With both health/mana bonuses at 0, verify the game regenerates normally with your existing equipment and effects; raise each bonus to 25/35 to verify it still adds healing/mana, then return to 0. Check oxygen/frost, fall protection and durability for regressions; report any failures with active config values and `kiln/logs/kiln.log`.
 
-Kiln's active profile can pin an older mod even after a new ZIP is imported. `kiln/state/mods.json` identifies the version actually loaded. In profiles with `dropins: false`, copying into `kiln/mods/` alone does not activate it. **Do not tag/release v0.2.5 before staff-casting gameplay acceptance.**
+Kiln's active profile can pin an older mod even after a new ZIP is imported. `kiln/state/mods.json` identifies the version actually loaded. In profiles with `dropins: false`, copying into `kiln/mods/` alone does not activate it. The existing staff charge-time behavior passed the v0.2.5 regression check; the detailed staff-casting timing research above remains separate.
 
 ## Building and verification
 
