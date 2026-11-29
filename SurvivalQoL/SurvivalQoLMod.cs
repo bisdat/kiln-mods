@@ -14,6 +14,12 @@ public sealed class SurvivalQoLMod : Mod
     private readonly Dictionary<uint, Recovery> _recovery = new();
     private readonly WorldSettingOverride _durability = new("enableDurability", false);
     private bool _attributesUnavailableWarned;
+    private readonly ActionSpeedContribution _meleeSpeed = new("Melee");
+    private readonly ActionSpeedContribution _bowSpeed = new("Bow");
+    private readonly ActionSpeedContribution _toolSpeed = new("Tool");
+    private bool _actionSpeedDirty = true;
+    private ActionSpeedStatus? _lastActionSpeedStatus;
+    private bool _lastActionSpeedAvailable;
     private int _staffCastAppliedMultiplier = -1;
 
     private sealed class Recovery
@@ -73,6 +79,7 @@ public sealed class SurvivalQoLMod : Mod
 
     private void OnConfigChanged(ConfigChangedEvent _)
     {
+        _actionSpeedDirty = true; // Reconcile on authoritative Tick.Pre, never on the config callback thread.
         if (Rules.Available) UpdateRules();
         ApplySettings();
         ApplyStaffCastingSpeed();
@@ -135,6 +142,34 @@ public sealed class SurvivalQoLMod : Mod
         Log.Info($"Staff casting-speed charge-time prototype: {multiplier}x, {eligible} eligible spells, {changed} fields updated/reset, {errors} errors.");
     }
 
+    private void ApplyActionSpeeds()
+    {
+        // This server-side mod receives the authoritative world tick only.
+        // Status is cheap to inspect; writes happen only when our contribution changes.
+        bool available = ActionSpeed.Available;
+        var status = ActionSpeed.Status;
+        if (!_actionSpeedDirty && available == _lastActionSpeedAvailable
+            && Equals(status, _lastActionSpeedStatus)) return;
+        var options = _config.Value;
+        string? missing = available ? null : "combat.action_speed unavailable: " + status.Reason;
+        Sync(_meleeSpeed, ActionKind.Melee, options.MeleeAttackSpeedMultiplier, missing,
+            status.MeleeSampling ? 10 : ActionSpeed.MeleeSamplingAbove);
+        Sync(_bowSpeed, ActionKind.Bow, options.BowActionSpeedMultiplier,
+            missing ?? (status.BowTiming ? null : "combat.bow_timing unavailable"), 10);
+        Sync(_toolSpeed, ActionKind.Tool, options.ToolActionSpeedMultiplier, missing, 10);
+        _lastActionSpeedAvailable = available;
+        _lastActionSpeedStatus = status;
+        _actionSpeedDirty = false;
+    }
+
+    private void Sync(ActionSpeedContribution contribution, ActionKind kind, int configured,
+        string? missing, double ceiling)
+    {
+        contribution.Sync(configured, missing, ceiling,
+            value => ActionSpeed.SetDefault(kind, value),
+            () => ActionSpeed.ClearDefault(kind), Log.Info, Log.Warn);
+    }
+
     private void UpdateRules()
     {
         var options = _config.Value;
@@ -163,6 +198,7 @@ public sealed class SurvivalQoLMod : Mod
     {
         // Settings.Ready is false at initial OnLoad and becomes true after a world step.
         ApplySettings();
+        ApplyActionSpeeds();
 
         if (!Players.Available)
         {

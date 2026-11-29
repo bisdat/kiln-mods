@@ -21,7 +21,7 @@ class SurvivalAttributeContracts(unittest.TestCase):
         for name in ("UnderwaterBreathMultiplier", "FrostResistanceMultiplier"):
             self.assertIn(f"public int {name} {{ get; set; }} = 10;", CONFIG)
             self.assertIn("options." + name, MOD)
-        self.assertEqual(CONFIG.count("[Range(1, 10)]"), 4)
+        self.assertEqual(CONFIG.count("[Range(1, 10)]"), 7)
         for obsolete in (
             "DoubleUnderwaterBreath",
             "DoubleFrostResistance",
@@ -120,15 +120,15 @@ class SurvivalAttributeContracts(unittest.TestCase):
         self.assertIn("Abilities.Attributes.Add(player.Entity, AbilityResource.Mana, requested)", MOD)
 
     def test_health_and_mana_default_change_has_distinct_library_version(self):
-        self.assertIn("<Version>0.2.4</Version>", PROJECT)
+        self.assertIn("<Version>0.2.5</Version>", PROJECT)
 
     def test_pinned_sdk_includes_attribute_and_gamedata_apis(self):
-        self.assertIn("Kiln.Sdk/0.2.0-dev.29.21", PROJECT)
-        self.assertIn('default_sdk_version="0.2.0-dev.29.21"', BUILD)
-        self.assertIn(
-            'default_kiln_sha="b1c5b3a0cd77017c9d6baafb2394c7968efc24ef"',
-            BUILD,
-        )
+        self.assertIn("Kiln.Sdk/0.2.0-dev.31.31", PROJECT)
+        self.assertIn('build-survival-qol.py', BUILD)
+        isolated = (ROOT / "scripts" / "build-survival-qol.py").read_text()
+        self.assertIn('VERSION = "0.2.0-dev.31.31"', isolated)
+        self.assertIn('expected_hash', isolated)
+
 
 
 if __name__ == "__main__":

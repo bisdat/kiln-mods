@@ -1,14 +1,19 @@
-<Project Sdk="Kiln.Sdk/0.2.0-dev.29.21">
+<Project Sdk="Kiln.Sdk/0.2.0-dev.31.31">
   <PropertyGroup>
     <KilnModId>survival-qol</KilnModId>
     <KilnModName>Survival QoL</KilnModName>
-    <Version>0.2.4</Version>
+    <Version>0.2.5</Version>
     <Authors>bisdat</Authors>
     <Description>Configurable survival QoL including experimental staff-spell charge-time scaling and 1x-10x resource multipliers.</Description>
     <PackageProjectUrl>https://github.com/bisdat/kiln-mods</PackageProjectUrl>
+    <KilnApiVersion>0.2.28</KilnApiVersion>
     <KilnSide>server</KilnSide>
     <KilnClients>none</KilnClients>
     <KilnServices>Rules;Combat;Abilities;Players;Settings;Content</KilnServices>
+    <KilnPackExclude>assets/cooked/**;*.pdb</KilnPackExclude>
     <KilnGameIds>None</KilnGameIds>
   </PropertyGroup>
+  <ItemGroup>
+    <KilnDependency Include="kiln" Version=">=0.2.0-dev.31.31" />
+  </ItemGroup>
 </Project>

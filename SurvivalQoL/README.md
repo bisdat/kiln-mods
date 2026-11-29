@@ -2,7 +2,7 @@
 
 An Enshrouded mod built with the Kiln SDK and .NET 10. Runs on the authoritative server world, including Kiln-hosted single-player; no client-side installation is required for hosted server logic.
 
-**Current test candidate: v0.2.4 — experimental staff-spell charge-time slider. NOT yet verified in-game.** v0.2.3 set the default health and mana bonus regeneration to zero (normal game); v0.2.2 introduced stamina regeneration and v0.2.1 introduced oxygen/frost multipliers.
+**v0.2.5 — native action speed multipliers. Gameplay acceptance: 12/12 PASS on Kiln dev.31.31 (Bazzite/Proton, 29 November 2026).** v0.2.3 set the default health and mana bonus regeneration to zero (normal game); v0.2.2 introduced stamina regeneration and v0.2.1 introduced oxygen/frost multipliers.
 
 ## Features
 
@@ -21,6 +21,43 @@ An Enshrouded mod built with the Kiln SDK and .NET 10. Runs on the authoritative
 
 `BodyHeat` provides frost protection, **not** the Shroud timer.
 
+## Action speeds — v0.2.5
+
+Requires **Kiln 0.2.0-dev.31.31 / mod API 0.2.28**. This minimum applies only to Survival QoL.
+
+| Setting | Configuration key | Range / step | Default |
+| --- | --- | --- | --- |
+| Melee Attack Speed Multiplier | `MeleeAttackSpeedMultiplier` | 1–10× / 1× | 1× |
+| Bow Action Speed Multiplier | `BowActionSpeedMultiplier` | 1–10× / 1× | 1× |
+| Tool Action Speed Multiplier | `ToolActionSpeedMultiplier` | 1–10× / 1× | 1× |
+
+The independent integer sliders use Kiln's native `ActionSpeed.SetDefault`. Configuration changes take effect on the next authoritative world tick without a restart or reload. Runtime values are clamped to 1–10; stored preferences are never rewritten. Returning to 1× calls `ClearDefault` to remove only this mod's contribution. Kiln handles current players, future joins, replication and cleanup on mod unload. No new per-player tracking is used.
+
+Each category requires `combat.action_speed` (`ActionSpeed.Available`). Bow additionally requires `Status.BowTiming` (`combat.bow_timing`). Above `ActionSpeed.MeleeSamplingAbove` (2×), melee requires `Status.MeleeSampling` (`combat.melee_sampling`); otherwise only Survival QoL's contribution is limited to 2×, with a diagnostic. Capability status is checked on ticks; changes trigger reconciliation, and recovery restores the configured value automatically. Unchanged settings produce no repeated writes or warnings. Logs distinguish the configured value from this mod's contribution.
+
+Other mods' contributions multiply with ours; Kiln clamps the final product to 0.5–10×. Clearing ours leaves theirs intact. The 2× safeguard limits **our contribution**, not another mod's contribution or the combined product.
+
+The existing server-side architecture and `clients: none` requirement remain. Single-player hosts and supported dedicated servers apply authoritative speeds without requiring client prediction capabilities. Kiln-enabled guests receive prediction/presentation updates; guests without Kiln see authoritative results but do not gain Kiln's local prediction. Bow affects draw/fire timing; a draw already in progress keeps its duration. **Staffs and wands are outside the bow category.** The existing experimental staff charge-time feature is unchanged.
+
+Kiln's release documentation describes melee sampling as not yet verified in a real game and high multipliers on busy servers as untested. Automated tests below verify our reconciliation logic, not hit detection, animation, network prediction or gameplay acceptance.
+
+### Gameplay acceptance — 29 November 2026
+
+All 12 local acceptance checks passed: mod load and slider display; 1× defaults; melee at 2×, 5× and 10× with reliable hits; bow and tool at 5×; independent multipliers; live return to 1×; existing staff charge-time behavior; restart persistence; and existing QoL functionality. Dedicated servers, late joins, forced capability loss/recovery and other-mod coexistence remain unverified in gameplay.
+
+### Extended verification checklist
+
+- In single-player, compare each category independently at 1×, 2×, 5× and 10×, then return to 1× during gameplay.
+- Check melee hit registration, combos, blocking/parrying, bow draw/fire timing and tool hits; verify staffs/wands retain their existing behavior.
+- Repeat on a hosted world and supported dedicated server, including a guest joining after speeds were set; test Kiln-enabled and vanilla guests where applicable.
+- Confirm logs report configured/applied values once per change. With sampling unavailable, request 10× melee and confirm 2× contribution; confirm capability recovery restores the request when available.
+- Combine with another action speed mod and verify returning ours to 1× or unloading does not erase its contribution.
+- Recheck stamina/mana rules, regeneration, oxygen/frost, fall protection, durability and staff charge-time behavior.
+
+### Change record
+
+v0.2.5 adds three native action speed sliders, capability recovery and melee safeguards, and raises only this mod's SDK/runtime requirement. Packaging now downloads checksum-verified official SDK assets and builds only Survival QoL; it does not build upstream Kiln.
+
 ## Staff casting-speed experiment — v0.2.4
 
 The new **Staff Casting Speed Multiplier** slider ranges from **1× to 10×**, defaults to **1×**, and is independent of Infinite Mana or mana regeneration. It uses Kiln's `Content.ItemData` / `kiln.gamedata` API to identify spell-ammunition entries named `Ammo_*_Spell_*` with the existing `Charge Time` config id `0x579b2657`. The source data for Fireball I contains a 2.5-second charge time. For 2× the proposed value is 1.25 s; for 5× it is 0.5 s; for 10× it is 0.25 s.
@@ -29,9 +66,9 @@ The new **Staff Casting Speed Multiplier** slider ranges from **1× to 10×**, d
 
 The multiplier always uses the **original** charge time and does not compound edits when the setting changes. Returning to **1×** removes this mod's own content layer. Kiln automatically reverts its layer on unload. All changes are session-only and need the Kiln `Content` game-data service, available in dev.29.21. The mod warns when no matching spells are found; the existing QoL features continue working.
 
-**Required in-game acceptance (do not merge/tag before PASS):**
+**Extended staff-casting research checklist:**
 
-1. In the active profile install `survival-qol-0.2.4.zip` and verify that version is loaded. At **1×**, compare Fireball or Ice Bolt charge and repeated-cast timing with the mod disabled.
+1. In the active profile install `survival-qol-0.2.5.zip` and verify that version is loaded. At **1×**, compare Fireball or Ice Bolt charge and repeated-cast timing with the mod disabled.
 2. Try **2×**, **5×**, and **10×** with the same staff, character, spell and equipment. Measure *time held until the spell is ready*, *release-to-projectile timing*, and *time until a second cast is possible*. Verify speed improves rather than merely the tooltip.
 3. Test a different spell (including an Eternal spell if available), then a wand. Wands must behave exactly as before. Repeat with/without Quick Charge if available.
 4. Change from **10× back to 1×** without restarting, check the full original delay and charges return, then unload/reload the mod and repeat.
@@ -69,13 +106,13 @@ The legacy oxygen/frost `Double...` and `Infinite...` toggles were removed in v0
 
 ## Installation and testing
 
-1. Build or obtain **`survival-qol-0.2.4.zip`** from the [Package Survival QoL GitHub Action](../.github/workflows/build.yml). The package must be installed into Kiln Library and **version 0.2.4 selected in the active profile**. Reactivate/apply the profile and restart Enshrouded. For legacy drop-in installs only, unpack into `kiln/mods/`.
+1. Build or obtain **`survival-qol-0.2.5.zip`** from the [Package Survival QoL GitHub Action](../.github/workflows/build.yml). The package must be installed into Kiln Library and **version 0.2.5 selected in the active profile**. Reactivate/apply the profile and restart Enshrouded. For legacy drop-in installs only, unpack into `kiln/mods/`.
 2. In Kiln Configs, set **Health Regen Per Second** and **Mana Regen Per Second** to 0 (particularly when upgrading a profile previously set to 25/35); also verify **Stamina Regen Multiplier** remains 1–10, initially 1, independently of the **Infinite Stamina** toggle.
 3. Disable **Infinite Stamina**, spend stamina, and compare natural recovery at **1×, 2×, 5× and 10×** with the same character and equipment. At 1× recovery and its delay should remain vanilla; at 10× recovery should be substantially faster while the game's recharge delay remains.
 4. Re-enable **Infinite Stamina** and check it still keeps stamina full regardless of the multiplier. Change the slider during play and reconnect to ensure no stale bonus is applied.
 5. With both health/mana bonuses at 0, verify the game regenerates normally with your existing equipment and effects; raise each bonus to 25/35 to verify it still adds healing/mana, then return to 0. Check oxygen/frost, fall protection and durability for regressions; report any failures with active config values and `kiln/logs/kiln.log`.
 
-Kiln's active profile can pin an older mod even after a new ZIP is imported. `kiln/state/mods.json` identifies the version actually loaded. In profiles with `dropins: false`, copying into `kiln/mods/` alone does not activate it. **Do not tag/release v0.2.4 before staff-casting gameplay acceptance.**
+Kiln's active profile can pin an older mod even after a new ZIP is imported. `kiln/state/mods.json` identifies the version actually loaded. In profiles with `dropins: false`, copying into `kiln/mods/` alone does not activate it. The existing staff charge-time behavior passed the v0.2.5 regression check; the detailed staff-casting timing research above remains separate.
 
 ## Building and verification
 
@@ -87,4 +124,4 @@ dotnet run --project tests/survival-qol/DepletionMathTests/DepletionMathTests.cs
 bash scripts/build.sh
 ```
 
-The pinned build now uses official Kiln dev.29.21 release source `b1c5b3a0cd77017c9d6baafb2394c7968efc24ef` and SDK package `0.2.0-dev.29.21` (needed for `kiln.gamedata`). The separate [follow-latest-Kiln compatibility workflow](../.github/workflows/kiln-latest.yml) validates against a checksum-verified published Kiln development SDK. CI arithmetic and compilation success cannot substitute for an actual Enshrouded gameplay test.
+The pinned build uses checksum-verified official Kiln dev.31.31 SDK/API packages. Run in the `kiln-build` Distrobox environment. `bash scripts/build.sh SurvivalQoL` produces `bin/Release/survival-qol-0.2.5.zip` using `KilnPack`, without rebuilding Kiln. The C# harness tests the production contribution reconciler through recording delegates: this TestKit release has no ActionSpeed fake. Source contracts check the Kiln adapter and existing features; the SDK compiler/analyzers verify API use. CI success cannot substitute for gameplay acceptance.

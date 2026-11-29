@@ -13,6 +13,18 @@ public sealed class SurvivalQoLConfig
     [Range(1, 10)]
     public int StaminaRegenMultiplier { get; set; } = 1;
 
+    [Comment("Melee Attack Speed: 1x = normal game, 10x = ten times faster. Integer steps.")]
+    [Range(1, 10)]
+    public int MeleeAttackSpeedMultiplier { get; set; } = 1;
+
+    [Comment("Bow Action Speed: 1x = normal game, 10x = ten times faster. Integer steps.")]
+    [Range(1, 10)]
+    public int BowActionSpeedMultiplier { get; set; } = 1;
+
+    [Comment("Tool Action Speed: 1x = normal game, 10x = ten times faster. Integer steps.")]
+    [Range(1, 10)]
+    public int ToolActionSpeedMultiplier { get; set; } = 1;
+
     [Comment("Staff spell charge-time multiplier: 1x = normal game; 2x-10x shortens spell charge time. Experimental: actual casting speed needs an in-game test.")]
     [Range(1, 10)]
     public int StaffCastingSpeedMultiplier { get; set; } = 1;

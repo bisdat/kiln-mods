@@ -99,3 +99,47 @@ Check(StaffChargeScale.ScaledSeconds(2.5, 1) == 2.5,
 
 Console.WriteLine("All stamina regeneration, depletion and charge-time arithmetic tests passed.");
 
+
+// Exercise the production reconciler with recording delegates, not invented Kiln APIs.
+var writes = new List<double>();
+var messages = new List<string>();
+var warnings = new List<string>();
+var melee = new ActionSpeedContribution("Melee");
+void Sync(int value, string? missing = null, double ceiling = 10) =>
+    melee.Sync(value, missing, ceiling, writes.Add, () => writes.Add(1), messages.Add, warnings.Add);
+Sync(1);
+Check(writes.Count == 0 && messages.Count == 1, "default 1x logs once without a contribution");
+Sync(1);
+Check(messages.Count == 1, "unchanged default is silent");
+for (int value = 2; value <= 10; value++) Sync(value);
+Check(writes.SequenceEqual(Enumerable.Range(2, 9).Select(x => (double)x)), "all integer multipliers 2-10 apply");
+Sync(10);
+Check(writes.Count == 9, "unchanged multiplier avoids API writes");
+Sync(1);
+Check(writes.Last() == 1 && messages.Last().Contains("cleared"), "returning to 1 clears contribution");
+Sync(-100); Sync(100);
+Check(writes.Last() == 10 && !writes.Any(x => x < 1 || x > 10), "hard runtime bounds");
+Sync(10, "combat.action_speed unavailable");
+Check(writes.Last() == 1, "capability loss clears only owned contribution");
+int calls = writes.Count, logs = warnings.Count;
+Sync(10, "combat.action_speed unavailable");
+Check(writes.Count == calls && warnings.Count == logs, "missing capability does not spam");
+Sync(10);
+Check(writes.Last() == 10 && messages.Last().Contains("recovered"), "deferred capability recovery reapplies requested speed");
+Sync(10, ceiling: 2);
+Check(writes.Last() == 2 && warnings.Last().Contains("melee_sampling"), "missing sampling caps high melee at 2x");
+Sync(7, ceiling: 2);
+Check(writes.Last() == 2 && warnings.Last().Contains("configured 7x"), "configured change under cap logs without redundant write");
+Sync(7);
+Check(writes.Last() == 7, "sampling recovery restores configured multiplier");
+var bowWrites = new List<double>();
+var toolWrites = new List<double>();
+var bow = new ActionSpeedContribution("Bow");
+var tool = new ActionSpeedContribution("Tool");
+bow.Sync(6, "combat.bow_timing unavailable", 10, bowWrites.Add, () => bowWrites.Add(1), messages.Add, warnings.Add);
+tool.Sync(4, null, 10, toolWrites.Add, () => toolWrites.Add(1), messages.Add, warnings.Add);
+Check(bowWrites.Count == 0 && toolWrites.Single() == 4 && writes.Last() == 7, "bow timing gate leaves melee and tools independent");
+bow.Sync(6, null, 10, bowWrites.Add, () => bowWrites.Add(1), messages.Add, warnings.Add);
+Check(bowWrites.Single() == 6, "bow timing recovery applies deferred value");
+Sync(1, ceiling: 2);
+Check(writes.Last() == 1, "clear works while sampling is unavailable");
