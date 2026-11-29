@@ -20,7 +20,7 @@ class StaffCastingContracts(unittest.TestCase):
         self.assertIn("[Range(1, 10)]", CONFIG)
         self.assertIn("options.InfiniteMana", MOD)
         self.assertNotIn("options.InfiniteMana && options.StaffCastingSpeedMultiplier", MOD)
-        self.assertIn("0.2.4", PROJECT)
+        self.assertIn("0.2.5", PROJECT)
 
     def test_uses_the_supported_gamedata_api_and_restores_ownership(self):
         self.assertIn("Content", PROJECT)

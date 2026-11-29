@@ -44,13 +44,13 @@ jobs:
             exit 1
           fi
 
-      - name: Check stamina, oxygen and frost configuration and tick contracts
+      - name: Check Survival QoL configuration and tick contracts
         run: python3 -m unittest discover -s tests/survival-qol -p 'test_*.py' -v
 
-      - name: Test actual C# stamina regeneration and depletion arithmetic (1x-10x)
+      - name: Test action speed reconciliation and existing resource arithmetic
         run: dotnet run --project tests/survival-qol/DepletionMathTests/DepletionMathTests.csproj -c Release
 
-      - name: Pack pinned Kiln SDK and compile the mod
+      - name: Build isolated mod with checksum-verified Kiln dev.31.31 SDK
         run: bash scripts/build.sh
 
       - name: Verify installable package version before upload

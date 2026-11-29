@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Build the exact Kiln SDK used by this repository, then compile and package Survival QoL.
+# Compile and package a mod using its pinned SDK build path.
 set -euo pipefail
 
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 mod="${1:-SurvivalQoL}"
 case "$mod" in
   SurvivalQoL)
-    mod_id="survival-qol"
-    default_sdk_version="0.2.0-dev.29.21"
-    default_kiln_sha="b1c5b3a0cd77017c9d6baafb2394c7968efc24ef" # official dev.29.21 release; includes kiln.gamedata
+    exec python3 "$repo/scripts/build-survival-qol.py"
     ;;
   EndlessChests)
     mod_id="endless-chests-kiln"
