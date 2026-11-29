@@ -2,6 +2,8 @@
 
 Enshrouded mods using the [Kiln SDK](https://github.com/frostdev-ops/kiln), maintained here as independent projects.
 
+[Local development workflow: Distrobox + Codex + Kiln MCP](docs/CODEX-KILN-WORKFLOW.md)
+
 ## Survival QoL — first mod
 
 [Survival QoL documentation](SurvivalQoL/README.md) | [Build workflow](.github/workflows/build.yml)
