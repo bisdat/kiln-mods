@@ -7,11 +7,14 @@ rewrite is reverted in a finally clause. Archive content is never built.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
-import shutil
+import tempfile
+from xml.sax.saxutils import escape
 import subprocess
 import sys
 import time
@@ -20,14 +23,13 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 MOD_IDS = {"SurvivalQoL": "survival-qol", "EndlessChests": "endless-chests-kiln", "NoClipToggle": "noclip-toggle", "BaseStationMagicStorage": "base-station-magic-storage", "GemForgeStorage": "gemforge-magic-storage", "BaseCleanup": "base-cleanup"}
 SHA = re.compile(r"[0-9a-f]{40}")
-DIGEST = re.compile(r"[0-9a-fA-F]{64}")
 TAG = re.compile(r"v\d+\.\d+\.\d+-dev\.\d+(?:\.\d+)*")
 
 
-def run(*args: str, cwd: Path = ROOT) -> str:
+def run(*args: str, cwd: Path = ROOT, env: dict | None = None) -> str:
     print("+", " ".join(args), flush=True)
     try:
-        return subprocess.check_output(args, cwd=cwd, text=True, stderr=subprocess.STDOUT).strip()
+        return subprocess.check_output(args, cwd=cwd, env=env, text=True, stderr=subprocess.STDOUT).strip()
     except subprocess.CalledProcessError as exc:
         # CI must show the compiler's actual diagnostics; suppressing stdout on
         # failure turns a concrete error into an opaque exit status.
@@ -54,15 +56,62 @@ def download(url: str, destination: Path) -> bytes:
     raise AssertionError("unreachable")
 
 
-def expected_hash(sums: bytes, filename: str) -> str:
-    for line in sums.decode("utf-8-sig").splitlines():
-        parts = line.strip().split()
-        if len(parts) == 2 and parts[1].lstrip("*") == filename:
-            value = parts[0]
-            if not DIGEST.fullmatch(value):
-                break
-            return value.lower()
-    raise ValueError(f"Official SHA256SUMS has no verified entry for {filename}")
+# Import by path so direct CLI use and importlib-based tooling share the identity code.
+spec = importlib.util.spec_from_file_location("kiln_release", ROOT / "scripts/resolve-kiln-release.py")
+resolver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(resolver)
+expected_hash = resolver.expected_hash
+
+
+@contextmanager
+def isolated_nuget():
+    """Fresh packages/feed, including SDK resolution before restore starts.
+
+    NuGet's MSBuild SDK resolver reads the repository config during project
+    evaluation; --configfile on restore alone cannot isolate that resolver.
+    Restore the tracked config even when download, restore or build fails.
+    """
+    config = ROOT / "NuGet.Config"
+    original = config.read_bytes()
+    with tempfile.TemporaryDirectory(prefix="kiln-compat-") as directory:
+        isolated = Path(directory)
+        feed = isolated / "feed"
+        feed.mkdir()
+        env = dict(os.environ)
+        env.update(NUGET_PACKAGES=str(isolated / "packages"),
+                   NUGET_HTTP_CACHE_PATH=str(isolated / "http"),
+                   NUGET_PLUGINS_CACHE_PATH=str(isolated / "plugins"),
+                   DOTNET_CLI_USE_MSBUILD_SERVER="0", MSBUILDDISABLENODEREUSE="1")
+        try:
+            config.write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources><clear />
+    <add key="verified-kiln" value="{escape(str(feed))}" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <fallbackPackageFolders><clear /></fallbackPackageFolders>
+  <packageSourceMapping><clear />
+    <packageSource key="verified-kiln"><package pattern="Kiln.*" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+''', encoding="utf-8")
+            yield feed, env
+        finally:
+            config.write_bytes(original)
+
+
+def verify_packages(release: dict, feed: Path) -> dict:
+    url = f"https://github.com/frostdev-ops/kiln/releases/download/{release['tag']}"
+    sums = download(url + "/SHA256SUMS", feed / "SHA256SUMS")
+    verified = resolver.identify_release(release, sums)
+    if verified["sdk_fingerprint"] != release["sdk_fingerprint"]:
+        raise ValueError("Official checksums changed after SDK resolution")
+    for filename, expected in verified["official_assets_sha256"].items():
+        data = download(url + "/" + filename, feed / filename)
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"Official release checksum mismatch: {filename}")
+    return verified["official_assets_sha256"]
 
 
 def build(mod: str) -> None:
@@ -81,6 +130,9 @@ def build(mod: str) -> None:
     if os.environ.get("KILN_SDK_VERSION") not in (None, "", version):
         raise ValueError(f"Expected {os.environ['KILN_SDK_VERSION']} but release is {version}")
 
+    if os.environ.get("KILN_SDK_FINGERPRINT") not in (None, "", release["sdk_fingerprint"]):
+        raise ValueError("SDK fingerprint differs from compatibility cache lookup")
+
     # Official tag commit is pinned and verified; never use moving main.
     upstream = ROOT / ".kiln-upstream"
     if not (upstream / ".git").exists():
@@ -93,38 +145,29 @@ def build(mod: str) -> None:
         raise ValueError(f"Published Kiln commit mismatch: tag={commit}, release={target}")
     run("git", "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", commit, cwd=upstream)
 
-    # Load official published NuGet assets, checking each against SHA256SUMS.
-    feed = ROOT / ".kiln-mdk" / "nuget"
-    url = f"https://github.com/frostdev-ops/kiln/releases/download/{tag}"
-    sums = download(url + "/SHA256SUMS", feed / f"{tag}-SHA256SUMS")
-    hashes = {}
-    for filename in (f"Kiln.Sdk.{version}.nupkg", f"Kiln.Api.{version}.nupkg"):
-        data = download(url + "/" + filename, feed / filename)
-        actual = hashlib.sha256(data).hexdigest()
-        expected = expected_hash(sums, filename)
-        if actual != expected:
-            raise ValueError(f"Official release checksum mismatch: {filename}")
-        hashes[filename] = actual
-
-    # Stable release project files retain their original older SDK pins.
-    # Revert temporary SDK version selection on success or failure.
+    # Isolate SDK evaluation and every restore/build invocation, not just restore.
     original = project.read_bytes()
-    try:
-        text = original.decode("utf-8")
-        edited, matches = re.subn(
-            r'<Project Sdk="Kiln\.Sdk/[0-9A-Za-z.+-]+">',
-            f'<Project Sdk="Kiln.Sdk/{version}">',
-            text,
-            count=1,
-        )
-        if matches != 1:
-            raise ValueError(f"Missing exact Kiln.Sdk reference in {project}")
-        project.write_text(edited, encoding="utf-8")
-        run("dotnet", "restore", str(project), "--configfile", str(ROOT / "NuGet.Config"))
-        run("dotnet", "build", str(project), "-c", "Release", "--no-restore")
-        run("dotnet", "build", str(project), "-c", "Release", "--no-restore", "-t:KilnPack")
-    finally:
-        project.write_bytes(original)
+    with isolated_nuget() as (feed, env):
+        hashes = verify_packages(release, feed)
+        try:
+            text = original.decode("utf-8")
+            edited, matches = re.subn(
+                r'<Project Sdk="Kiln\.Sdk/[0-9A-Za-z.+-]+">',
+                f'<Project Sdk="Kiln.Sdk/{version}">', text, count=1,
+            )
+            if matches != 1:
+                raise ValueError(f"Missing exact Kiln.Sdk reference in {project}")
+            project.write_text(edited, encoding="utf-8")
+            # Reused MSBuild nodes can retain NuGet sources across config rewrites.
+            isolation = ("--disable-build-servers", "-p:RestoreFallbackFolders=",
+                         "-p:RestoreAdditionalProjectFallbackFolders=")
+            run("dotnet", "restore", str(project), "--force", "--no-http-cache",
+                "--configfile", str(ROOT / "NuGet.Config"), *isolation, env=env)
+            run("dotnet", "build", str(project), "-c", "Release", "--no-restore", *isolation, env=env)
+            run("dotnet", "build", str(project), "-c", "Release", "--no-restore",
+                "-t:KilnPack", *isolation, env=env)
+        finally:
+            project.write_bytes(original)
 
     source_sha = run("git", "rev-parse", "HEAD")
     mod_version = re.search(r"<Version>([^<]+)</Version>", original.decode("utf-8"))

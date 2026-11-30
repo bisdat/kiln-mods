@@ -76,12 +76,42 @@ class CompatibilityWorkflowContracts(unittest.TestCase):
         for project in ("SurvivalQoL", "EndlessChests", "NoClipToggle",
                         "BaseStationMagicStorage"):
             self.assertNotIn(f"'{project}/**'", triggers)
-        self.assertIn("key: kiln-sdk-verified-all7-v1-${{ steps.release.outputs.version }}", s)
-        self.assertIn("key: kiln-sdk-verified-all7-v1-${{ needs.check.outputs.release_version }}", s)
+        self.assertIn("key: kiln-sdk-verified-all7-v2-${{ steps.release.outputs.sdk_fingerprint }}", s)
+        self.assertIn("key: kiln-sdk-verified-all7-v2-${{ needs.check.outputs.sdk_fingerprint }}", s)
         self.assertNotIn("key: kiln-release-verified-", s)
         self.assertIn("needs.check.outputs.build == 'true'", s)
         self.assertIn("github.event_name != 'pull_request'", s)
         self.assertIn("force", s)
+
+    def test_identity_precedes_lookup_and_is_used_through_publication(self):
+        s = self.source
+        self.assertLess(s.index("run: python3 scripts/resolve-kiln-release.py"),
+                        s.index("uses: actions/cache/restore@v4"))
+        self.assertNotIn("kiln-sdk-verified-all7-v1-", s)
+        self.assertNotIn("restore-keys:", s)
+        self.assertIn('KILN_SDK_FINGERPRINT: ${{ needs.check.outputs.sdk_fingerprint }}', s)
+        self.assertIn('RELEASE_TAG: kiln-compat-${{ needs.check.outputs.release_tag }}-sdk${{ needs.check.outputs.sdk_fingerprint }}-r${{ needs.check.outputs.source_sha }}', s)
+        self.assertIn('fingerprint = resolver.sdk_fingerprint(data)', s)
+        self.assertIn('data.get("mod_source_sha") != source_sha', s)
+
+    def test_force_and_pr_bypass_cache_hit(self):
+        import os
+        import subprocess
+        gate = self.source.split('          if [[ "$GITHUB_EVENT_NAME"', 1)[1].split('\n  package:', 1)[0]
+        gate = 'if [[ "$GITHUB_EVENT_NAME"' + gate
+        import tempfile
+        for event, force, hit, expected in (
+            ("schedule", "false", "true", "false"),
+            ("schedule", "false", "", "true"),
+            ("workflow_dispatch", "true", "true", "true"),
+            ("workflow_dispatch", "false", "true", "false"),
+            ("pull_request", "false", "true", "true"),
+        ):
+            with tempfile.NamedTemporaryFile() as output:
+                subprocess.run(["bash", "-c", gate], check=True, capture_output=True,
+                               env=dict(os.environ, GITHUB_EVENT_NAME=event, FORCE=force,
+                                        CACHE_HIT=hit, GITHUB_OUTPUT=output.name))
+                self.assertEqual(Path(output.name).read_text().strip(), f"build={expected}")
 
     def test_packaging_and_release_include_canonical_json(self):
         s = self.source
