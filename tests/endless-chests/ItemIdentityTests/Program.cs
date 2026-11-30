@@ -1,0 +1,107 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using EndlessChests;
+using Kiln;
+
+var checks = 0;
+void Check(bool condition, string message)
+{
+    checks++;
+    if (!condition) throw new Exception(message);
+}
+using var stream = Assembly.GetExecutingAssembly()
+    .GetManifestResourceStream("EndlessChests.CatalogueJson")!;
+Check(Convert.ToHexString(SHA256.HashData(stream)).Equals(
+    "ecdb01be8630ba23c1cc88a23e949c434ead59a6313d229b911364b574ea39b3",
+    StringComparison.OrdinalIgnoreCase), "canonical catalogue changed from v0.6.3");
+stream.Position = 0;
+using var data = JsonDocument.Parse(stream);
+Check(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+    ItemCatalogue.DefaultSettingsText()))).Equals(
+    "e8c6bbed57738cf6426bd4fa852047980419583133d05f633a41c69fb838cf2d",
+    StringComparison.OrdinalIgnoreCase), "default settings/aliases changed from v0.6.3");
+foreach (var item in data.RootElement.GetProperty("items").EnumerateObject())
+{
+    var id = uint.Parse(item.Name);
+    Items.Registry.Add(id, new(new(id), item.Value.GetProperty("debugName").GetString()!,
+        item.Value.GetProperty("displayName").GetString(),
+        item.Value.GetProperty("category").GetString()!));
+}
+var settings = Path.Combine(Path.GetTempPath(), $"endless-identity-{Guid.NewGuid():N}.ini");
+try
+{
+    File.WriteAllText(settings, ItemCatalogue.DefaultSettingsText());
+    var catalogue = ItemCatalogue.LoadOrCreate(settings);
+    const uint id = 3509012331; // Mycelium material, distinct from overgrowth.
+    var original = Items.Registry[id];
+    var baseline = catalogue.Resolve("Crafting G-O", 72).Items.Select(i => i.Id.Value).ToArray();
+    Check(baseline.Contains(id), "fixture must contain Mycelium");
+    foreach (var display in new string?[] { original.DisplayName, "Updated catalogue name",
+        "Kupfererz", "菌糸体", null, "", "Copper Ore (T2)", "Item d127476b" })
+    {
+        Items.Registry[id] = original with { DisplayName = display };
+        Check(catalogue.Resolve(id.ToString(), 72).Items.Single().Id.Value == id,
+            $"numeric selection rejected display '{display}'");
+        Check(catalogue.Resolve(original.DisplayName!, 72).Items.Count == 0,
+            "ambiguous Mycelium label must still require ID or group");
+        Check(catalogue.Resolve("Crafting G-O", 72).Items.Select(i => i.Id.Value).SequenceEqual(baseline),
+            "display change altered group output");
+    }
+    foreach (var bad in new[] { original with { Id = new(id + 1) },
+        original with { Name = original.Name.ToLowerInvariant() },
+        original with { Name = "Wrong_Debug_Name" },
+        original with { Category = "WrongCategory" },
+        original with { Category = original.Category.ToLowerInvariant() },
+        original with { IsBlueprint = true } })
+    {
+        Items.Registry[id] = bad;
+        var rejected = catalogue.Resolve(id.ToString(), 72);
+        Check(rejected.Items.Count == 0 && rejected.Unknown.Single().Contains(original.DisplayName!),
+            "incorrect identity accepted or stored diagnostic label lost");
+    }
+    Items.Registry.Remove(id);
+    Check(catalogue.Resolve(id.ToString(), 72).Unknown.Count == 1, "missing item accepted");
+    Check(catalogue.Resolve("0", 72).Items.Count == 0, "unknown catalogue ID accepted");
+    Items.Registry[id] = original;
+
+    Check(catalogue.Groups.Count == 230 && Items.Registry.Count == 3481, "catalogue counts changed");
+    foreach (var group in data.RootElement.GetProperty("groups").EnumerateObject())
+    {
+        var expected = group.Value.EnumerateArray().SelectMany(e => e.ValueKind == JsonValueKind.Number
+            ? new[] { e.GetUInt32() } : e.GetProperty("variants").EnumerateArray().Select(v => v.GetUInt32()))
+            .Distinct().ToArray();
+        Check(expected.Length <= 72, $"capacity exceeded: {group.Name}");
+        foreach (var capacity in new[] { 1, 24, 72 })
+            Check(catalogue.Resolve(group.Name, capacity).Items.Select(i => i.Id.Value)
+                .SequenceEqual(expected.Take(capacity)), $"order/IDs/capacity changed: {group.Name}");
+    }
+    var unique = Items.Registry.Values.GroupBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
+        .First(g => g.Count() == 1).Single();
+    Items.Registry[unique.Id.Value] = unique with { DisplayName = "Localised replacement" };
+    Check(catalogue.Resolve(unique.DisplayName!, 72).Items.Single().Id == unique.Id,
+        "unique stored display selection changed");
+    Items.Registry[unique.Id.Value] = unique;
+    Check(catalogue.Aliases.Count == 2, "alias count changed");
+    foreach (var alias in catalogue.Aliases)
+        Check(catalogue.Resolve(alias.Key, 72).Items.Select(i => i.Id.Value).SequenceEqual(
+            catalogue.Resolve(alias.Value, 72).Items.Select(i => i.Id.Value)), "alias selection changed");
+
+    File.WriteAllText(settings, $"[DisabledItems]\n{id}=1\n");
+    var disabled = ItemCatalogue.LoadOrCreate(settings);
+    Check(disabled.Resolve(id.ToString(), 72).Blocked.Single().Contains(original.DisplayName!),
+        "disabled item or diagnostic changed");
+    Check(!disabled.Resolve("Crafting G-O", 72).Items.Any(i => i.Id.Value == id), "disabled item in group");
+    File.WriteAllText(settings, "[DisabledGroups]\nCrafting G-O=1\n");
+    disabled = ItemCatalogue.LoadOrCreate(settings);
+    Check(disabled.Resolve("Crafting G-O", 72).Items.Count == 0, "disabled group accepted");
+    Check(disabled.Resolve(id.ToString(), 72).Blocked.Count == 1, "disabled group not global");
+    foreach (var group in catalogue.Groups.Keys)
+        Check(!disabled.Resolve(group, 72).Items.Any(i => baseline.Contains(i.Id.Value)),
+            "disabled group item leaked through overlapping group");
+    File.WriteAllText(settings, $"[DisabledGroups]\nCrafting G-O=0\n[DisabledItems]\n{id}=0\n");
+    Check(ItemCatalogue.LoadOrCreate(settings).Resolve(id.ToString(), 72).Items.Count == 1,
+        "false disable setting blocked item");
+    Console.WriteLine($"PASS: {checks} executable catalogue assertions (fake registry; no game/TestKit).");
+}
+finally { File.Delete(settings); }

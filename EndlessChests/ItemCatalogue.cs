@@ -256,10 +256,10 @@ internal sealed class ItemCatalogue
     {
         if (!_identities.TryGetValue(id, out var identity)) return null;
         var item = Items.Get(new ItemId(id));
-        return item is not null && !item.IsBlueprint &&
+        // DisplayName is presentation data (localised/derived on newer Kiln).
+        // Fail closed on stable identity fields, including the returned ID.
+        return item is not null && item.Id.Value == id && !item.IsBlueprint &&
             string.Equals(item.Name, identity.DebugName, StringComparison.Ordinal) &&
-            string.Equals(item.DisplayName, identity.DisplayName,
-                StringComparison.OrdinalIgnoreCase) &&
             string.Equals(item.Category.ToString(), identity.Category, StringComparison.Ordinal)
             ? item : null;
     }
