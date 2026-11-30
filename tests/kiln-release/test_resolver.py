@@ -33,6 +33,64 @@ def release(number=21, published="2026-11-10T03:49:21Z", **change):
     return result
 
 
+def sums(version="0.2.0-dev.21", sdk="b" * 64, api="c" * 64):
+    return f"{sdk}  Kiln.Sdk.{version}.nupkg\n{api} *Kiln.Api.{version}.nupkg\n".encode()
+
+
+class SDKIdentityTests(unittest.TestCase):
+    def identity(self, **changes):
+        return resolver.identify_release(resolver.select_release([release(**changes)]), sums())
+
+    def test_identical_identity_and_reordered_checksums_are_deterministic(self):
+        result = self.identity()
+        reordered = b"\n".join(reversed(sums().splitlines())) + b"\n"
+        self.assertEqual(result, resolver.identify_release(result, reordered))
+        self.assertEqual(len(result["sdk_fingerprint"]), 64)
+
+    def test_reused_version_different_commit(self):
+        self.assertNotEqual(self.identity()["sdk_fingerprint"],
+                            self.identity(target_commitish="d" * 40)["sdk_fingerprint"])
+
+    def test_reused_version_different_package(self):
+        result = self.identity()
+        for package in ("sdk", "api"):
+            changed = resolver.identify_release(result, sums(**{package: "d" * 64}))
+            self.assertNotEqual(result["sdk_fingerprint"], changed["sdk_fingerprint"])
+
+    def test_source_and_publication_metadata_do_not_change_sdk_identity(self):
+        result = self.identity()
+        changed = dict(result, mod_source_sha="e" * 40, published_at="tomorrow")
+        self.assertEqual(resolver.sdk_fingerprint(result), resolver.sdk_fingerprint(changed))
+
+    def test_missing_malformed_duplicate_checksums_fail_closed(self):
+        for data in (b"", sums().splitlines()[0], sums().replace(b"b" * 64, b"z" * 64),
+                     sums().replace(b"b" * 64, b"b" * 63), sums() + sums(),
+                     sums() + b"bad entry\n", sums() + sums(sdk="d" * 64)):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                resolver.identify_release(resolver.select_release([release()]), data)
+
+    def test_invalid_checksums_emit_no_cache_identity(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "github-output"
+            with patch.object(resolver, "get_releases", return_value=[release()]), \
+                 patch.object(resolver, "get_checksums", return_value=b"invalid"), \
+                 patch("sys.argv", ["resolver", "--root", str(root)]), \
+                 patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "KILN_RELEASE_TAG": ""}), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(resolver.main(), 1)
+            self.assertFalse(output.exists())
+            self.assertFalse((root / ".kiln-release.json").exists())
+
+    def test_invalid_provenance_hashes_fail_closed(self):
+        for hashes in ({}, {"unexpected": "a" * 64},
+                       {name: "z" * 64 for name in resolver.package_names("0.2.0-dev.21")}):
+            with self.assertRaises(ValueError):
+                resolver.sdk_fingerprint(dict(self.identity(), official_assets_sha256=hashes))
+
+
 class KilnDevReleaseTests(unittest.TestCase):
     def test_newest_published_release_is_selected(self):
         found = resolver.select_release([
@@ -149,7 +207,7 @@ class KilnDevReleaseTests(unittest.TestCase):
             project = path / "Test.csproj"
             project.write_text('<Project Sdk="Kiln.Sdk/old" />')
             with patch.dict(os.environ, {}, clear=True):
-                resolver.save(path, resolver.select_release([release(21)]))
+                resolver.save(path, resolver.identify_release(resolver.select_release([release(21)]), sums()))
             stored = json.loads((path / ".kiln-release.json").read_text())
             self.assertEqual(stored["version"], "0.2.0-dev.21")
             self.assertEqual(project.read_text(), '<Project Sdk="Kiln.Sdk/old" />')
@@ -159,8 +217,10 @@ class KilnDevReleaseTests(unittest.TestCase):
             path = Path(directory)
             out = path / "output"
             with patch.dict(os.environ, {"GITHUB_OUTPUT": str(out)}):
-                resolver.save(path, resolver.select_release([release(21)]))
-            self.assertEqual(out.read_text(), "tag=v0.2.0-dev.21\nversion=0.2.0-dev.21\n")
+                resolver.save(path, resolver.identify_release(resolver.select_release([release(21)]), sums()))
+            self.assertEqual(out.read_text(), "tag=v0.2.0-dev.21\nversion=0.2.0-dev.21\n"
+                             + "sdk_fingerprint=" + resolver.identify_release(
+                                 resolver.select_release([release(21)]), sums())["sdk_fingerprint"] + "\n")
 
 
 if __name__ == "__main__":

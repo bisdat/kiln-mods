@@ -8,6 +8,7 @@ The build independently verifies the tag commit and official asset checksums.
 """
 from __future__ import annotations
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -48,8 +49,7 @@ def select_release(releases: list[dict], requested_tag: str | None = None) -> di
             version = TAG.fullmatch(candidate["tag_name"]).group("version")
             names = {a.get("name") for a in candidate.get("assets", [])
                      if isinstance(a, dict)}
-            if (f"Kiln.Sdk.{version}.nupkg" in names
-                    or f"Kiln.Api.{version}.nupkg" in names):
+            if package_names(version) & names:
                 sdk_candidates.append(candidate)
         if not sdk_candidates:
             raise ValueError("No published Kiln dev SDK release with matching SDK assets")
@@ -57,7 +57,7 @@ def select_release(releases: list[dict], requested_tag: str | None = None) -> di
     r = max(candidates, key=lambda x: (x["published_at"], x["tag_name"]))
     v = TAG.fullmatch(r["tag_name"]).group("version")
     assets = {a.get("name") for a in r.get("assets", []) if isinstance(a, dict)}
-    required = {f"Kiln.Sdk.{v}.nupkg", f"Kiln.Api.{v}.nupkg", "SHA256SUMS"}
+    required = package_names(v) | {"SHA256SUMS"}
     missing = required - assets
     if missing:
         raise ValueError(f"Selected Kiln SDK release {r['tag_name']} is missing assets: {sorted(missing)}")
@@ -71,6 +71,60 @@ def select_release(releases: list[dict], requested_tag: str | None = None) -> di
         "release_url": r["html_url"],
         "release_target": target,
     }
+
+
+# These are the only official packages consumed by the six managed builds.
+# Keep this list authoritative for resolution, download and provenance validation.
+def package_names(version: str) -> set[str]:
+    return {f"Kiln.Sdk.{version}.nupkg", f"Kiln.Api.{version}.nupkg"}
+
+
+def expected_hash(sums: bytes, filename: str) -> str:
+    entries = {}
+    for line in sums.decode("utf-8-sig").splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](\S+)", line)
+        if not match:
+            raise ValueError("Malformed official SHA256SUMS entry")
+        digest, name = match.groups()
+        if name in entries:
+            raise ValueError(f"Duplicate official SHA256SUMS entry: {name}")
+        entries[name] = digest.lower()
+    if filename not in entries:
+        raise ValueError(f"Official SHA256SUMS has no verified entry for {filename}")
+    return entries[filename]
+
+
+def sdk_fingerprint(release: dict) -> str:
+    version, target = release["version"], release["release_target"]
+    if not TAG.fullmatch("v" + version) or not SHA.fullmatch(target):
+        raise ValueError("Invalid SDK version or immutable release target")
+    hashes = release["official_assets_sha256"]
+    if set(hashes) != package_names(version) or any(
+        not isinstance(h, str) or not re.fullmatch(r"[0-9a-f]{64}", h)
+        for h in hashes.values()
+    ):
+        raise ValueError("Missing or invalid official package checksums")
+    identity = {"schema": "kiln-sdk-identity-v1", "version": version,
+                "release_target": target, "official_assets_sha256": hashes}
+    canonical = json.dumps(identity, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def identify_release(release: dict, sums: bytes) -> dict:
+    release = dict(release)
+    release["official_assets_sha256"] = {
+        name: expected_hash(sums, name) for name in sorted(package_names(release["version"]))
+    }
+    release["sdk_fingerprint"] = sdk_fingerprint(release)
+    return release
+
+
+def get_checksums(tag: str) -> bytes:
+    url = f"https://github.com/frostdev-ops/kiln/releases/download/{tag}/SHA256SUMS"
+    with urlopen(Request(url, headers={"User-Agent": "bisdat-kiln-mods-ci"}), timeout=90) as response:
+        return response.read()
 
 
 def get_releases() -> list[dict]:
@@ -96,6 +150,7 @@ def save(root: Path, release: dict) -> None:
         with open(path, "a", encoding="utf-8") as stream:
             stream.write(f"tag={release['tag']}\n")
             stream.write(f"version={release['version']}\n")
+            stream.write(f"sdk_fingerprint={release['sdk_fingerprint']}\n")
 
 
 def main() -> int:
@@ -104,13 +159,15 @@ def main() -> int:
     args = parser.parse_args()
     try:
         release = select_release(get_releases(), os.getenv("KILN_RELEASE_TAG") or None)
+        release = identify_release(release, get_checksums(release["tag"]))
         save(args.root.resolve(), release)
     except (ValueError, KeyError, OSError, HTTPError, URLError) as exc:
         print(f"Kiln SDK release verification FAILED: {exc}", file=sys.stderr)
         return 1
     print(
         f"Kiln official SDK release: {release['tag']} on {release['published_at']} "
-        f"target={release['release_target']} url={release['release_url']}"
+        f"target={release['release_target']} url={release['release_url']} "
+        f"fingerprint={release['sdk_fingerprint']}"
     )
     return 0
 

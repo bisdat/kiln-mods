@@ -44,6 +44,7 @@ jobs:
       source_short: ${{ steps.source.outputs.short }}
       release_tag: ${{ steps.release.outputs.tag }}
       release_version: ${{ steps.release.outputs.version }}
+      sdk_fingerprint: ${{ steps.release.outputs.sdk_fingerprint }}
       build: ${{ steps.gate.outputs.build }}
       cache_hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
@@ -57,13 +58,17 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "short=${sha:0:12}" >> "$GITHUB_OUTPUT"
 
-      - name: Test release selection without contacting GitHub
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test release selection and package isolation without network
         run: python3 -m unittest discover -s tests/kiln-release -p 'test_*.py' -v
 
       - name: Validate compatibility build entrypoint syntax
         run: |
           bash -n scripts/build-compat.sh
-          python3 -m py_compile scripts/build-compat.py
+          python3 -m py_compile scripts/build-compat.py scripts/resolve-kiln-release.py
 
       - name: Resolve newest published Kiln SDK release
         id: release
@@ -76,7 +81,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .kiln-release-success.txt
-          key: kiln-sdk-verified-all7-v1-${{ steps.release.outputs.version }}
+          key: kiln-sdk-verified-all7-v2-${{ steps.release.outputs.sdk_fingerprint }}
           lookup-only: true
 
       - name: Build on compatibility PR, new SDK, or force
@@ -105,6 +110,7 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       KILN_RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
       KILN_SDK_VERSION: ${{ needs.check.outputs.release_version }}
+      KILN_SDK_FINGERPRINT: ${{ needs.check.outputs.sdk_fingerprint }}
     steps:
       - name: Check out exact verified mod source
         uses: actions/checkout@v4
@@ -205,11 +211,16 @@ jobs:
     permissions:
       contents: write
     env:
-      RELEASE_TAG: kiln-compat-${{ needs.check.outputs.release_tag }}-r${{ needs.check.outputs.source_short }}
+      RELEASE_TAG: kiln-compat-${{ needs.check.outputs.release_tag }}-sdk${{ needs.check.outputs.sdk_fingerprint }}-r${{ needs.check.outputs.source_sha }}
       KILN_RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
       KILN_RELEASE_VERSION: ${{ needs.check.outputs.release_version }}
+      EXPECTED_SDK_FINGERPRINT: ${{ needs.check.outputs.sdk_fingerprint }}
       EXPECTED_SOURCE_SHA: ${{ needs.check.outputs.source_sha }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.source_sha }}
+
       - name: Download all six completed, verified SDK packages
         uses: actions/download-artifact@v4
         with:
@@ -221,11 +232,15 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
+          import importlib.util
           import json
           import os
           from pathlib import Path
           from shutil import copy2
 
+          spec = importlib.util.spec_from_file_location("resolver", "scripts/resolve-kiln-release.py")
+          resolver = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(resolver)
           root, output = Path("dist"), Path("publish")
           output.mkdir(exist_ok=True)
           specs = {
@@ -257,13 +272,16 @@ jobs:
                   raise SystemExit(f"Wrong release/mod provenance for {mod}: {data}")
               if data.get("mod_source_sha") != source_sha:
                   raise SystemExit(f"Source revision mismatch for {mod}")
+              fingerprint = resolver.sdk_fingerprint(data)
+              if fingerprint != os.environ["EXPECTED_SDK_FINGERPRINT"] or data.get("sdk_fingerprint") != fingerprint:
+                  raise SystemExit(f"SDK fingerprint mismatch for {mod}")
               checked = data.get("checked_out_sha")
               if not isinstance(checked, str) or len(checked) != 40:
                   raise SystemExit(f"Missing exact upstream commit for {mod}")
               if checked != data.get("release_target"):
                   raise SystemExit(f"Upstream tag differs from release target for {mod}")
               hashes = data.get("official_assets_sha256", {})
-              wanted = {f"Kiln.Sdk.{version}.nupkg", f"Kiln.Api.{version}.nupkg"}
+              wanted = resolver.package_names(version)
               if set(hashes) != wanted or any(len(h) != 64 for h in hashes.values()):
                   raise SystemExit(f"Missing verified official NuGet checksums for {mod}")
               if kiln_sha is not None and kiln_sha != checked:
@@ -303,12 +321,13 @@ jobs:
           prerelease: true
           draft: false
           overwrite_files: true
-          fail_on-unmatched-files: true
+          fail_on_unmatched_files: true
           files: publish/*
           body: |
             Automated compatibility build for **official Kiln ${{ needs.check.outputs.release_tag }}**.
 
             - **Mods built:** Survival QoL, Endless Chests, NoClip Toggle, Base Station Magic Storage, Gem Forge Magic Storage and Base Cleanup. Enhanced Fishing Rod passed its separate data-only packaging check (workflow artifact only). BuildingToolsKiln and Rubble Remover are retired.
+            - **SDK fingerprint:** ${{ needs.check.outputs.sdk_fingerprint }}
             - **Mod source:** ${{ needs.check.outputs.source_sha }}
             - **Checks:** release tag matches its published Git commit, official NuGet checksums verified, all six managed builds and contract tests passed; data-only packaging checks passed. Endless Chests canonical JSON item IDs and the 100 audited repairs were validated against this exact Kiln source.
             - **Provenance:** separate kiln-sdk-provenance-<mod>.json per mod, including the exact Kiln release, Git SHA and official SDK hashes.
@@ -322,8 +341,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Save verified SDK and source provenance
-        run: echo "${{ needs.check.outputs.release_tag }} ${{ needs.check.outputs.source_sha }}" > .kiln-release-success.txt
+        run: echo "${{ needs.check.outputs.sdk_fingerprint }} ${{ needs.check.outputs.release_tag }} ${{ needs.check.outputs.source_sha }}" > .kiln-release-success.txt
       - uses: actions/cache/save@v4
         with:
           path: .kiln-release-success.txt
-          key: kiln-sdk-verified-all7-v1-${{ needs.check.outputs.release_version }}
+          key: kiln-sdk-verified-all7-v2-${{ needs.check.outputs.sdk_fingerprint }}

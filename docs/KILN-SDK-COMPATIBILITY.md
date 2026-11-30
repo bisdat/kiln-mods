@@ -20,7 +20,7 @@ Enhanced Fishing Rod runs its data-only contract tests and packages its ZIP
 as a workflow artifact, not an SDK-built prerelease asset. This check must
 pass before publication or caching. BuildingToolsKiln and Rubble Remover are retired; archived projects remain
 excluded.
-The cache namespace is `kiln-sdk-verified-all7-v1-` to distinguish the
+The cache namespace is `kiln-sdk-verified-all7-v2-` to distinguish the
 seven active projects from previous coverage. Data-only checks are not
 proof of runtime or ABI compatibility.
 
@@ -43,7 +43,7 @@ so neither a six-managed-mod rebuild nor a failure was warranted.
 
 | Trigger | Behaviour |
 | --- | --- |
-| Daily at 05:17 UTC | Light SDK resolution and cache lookup. Check all seven mods **only** when a previously unverified SDK version appears |
+| Daily at 05:17 UTC | Light SDK resolution and cache lookup. Check all seven mods **only** when a previously unverified SDK fingerprint appears |
 | PR changing shared SDK-compatibility tooling/tests | Revalidate and check all seven against newest official SDK; no GitHub prerelease |
 | Push to `main` changing shared compatibility tooling/tests | Check new SDK and cache; ordinary mod updates do not start this watcher |
 | Manual `workflow_dispatch` | Reuse the SDK cache by default; use `force=true` for a complete seven-project check |
@@ -56,14 +56,60 @@ uses a mutable/non-SHA release target, the workflow **fails closed** rather
 than quietly accepting an older SDK. An explicit requested SDK tag must also
 be complete; a requested launcher-only release does not fall back.
 
-The cache key is the SDK version, not the mods' changing Git SHA. Compatibility
-candidates always record the exact mod source SHA used in their provenance.
-The per-mod CI handles later mod-source revisions until another SDK release
-appears or an operator forces the check.
+## SDK identity, package isolation and provenance
 
-On a genuinely new SDK version, all six managed mod packages still run with checksum
-verification, and a source-and-SDK-specific GitHub compatibility **prerelease**
-is produced only if all six SDK packages and the independent data-pack check passes. These prereleases are test candidates,
+Before any cache lookup, the resolver downloads the selected official release's
+`SHA256SUMS`. It requires exactly one well-formed SHA-256 entry for each consumed
+official package: `Kiln.Sdk.<version>.nupkg` and `Kiln.Api.<version>.nupkg`.
+Missing entries, malformed checksum lines and duplicate filenames (even identical
+duplicates) fail closed. The release selection policy remains unchanged: the
+final dev.32 release qualifies because GitHub still marks it as a prerelease.
+
+The SDK fingerprint is SHA-256 of UTF-8 canonical JSON (`sort_keys=True`, compact
+`,`/`:` separators, no trailing newline) containing:
+
+- `schema`: `kiln-sdk-identity-v1`.
+- `version`: the selected SDK version.
+- `release_target`: the official immutable 40-digit release target commit.
+- `official_assets_sha256`: package filenames mapped to lowercase official hashes.
+
+The exact cache key is `kiln-sdk-verified-all7-v2-<fingerprint>`, with no fallback
+or prefix restore keys. Old version-only success entries cannot satisfy it.
+Reusing a version with a different commit or either package's bytes changes the
+identity. Checksum line order, publication metadata and ordinary mod source
+changes do not. If compatibility builds add another official package, add it to
+the resolver's authoritative package list and verify it before use.
+
+Each build resolves the selected tag again and must match the fingerprint from
+the check job. It independently downloads `SHA256SUMS` again, requires the same
+fingerprint, then hashes the downloaded package bytes against those entries.
+It also fetches the upstream tag and verifies its commit against the release
+target. Changes during the workflow fail closed rather than publishing mixed
+provenance.
+
+Every compatibility build uses fresh temporary NuGet package, HTTP and plugin
+cache directories and a fresh local package feed. A temporary repository
+`NuGet.Config` applies during SDK evaluation as well as restore/build: sources
+are cleared, `Kiln.*` is mapped exclusively to the verified feed, other packages
+can come from nuget.org, and fallback package folders are disabled. Restore is
+forced; all dotnet build commands inherit the isolated cache. Both the project
+SDK pin and NuGet configuration are restored on failure or success. Run only one
+compatibility build at a time per checkout; CI matrix jobs use separate runners.
+Nothing clears or trusts the user's global package cache. An offline regression
+uses real .NET 10 restore/build with seeded same-version beta SDK/API packages
+to verify that the final fixture packages are used instead.
+
+All six managed builds plus Enhanced Fishing Rod's data-only checks must pass.
+Publication recomputes each mod's fingerprint from its provenance and requires
+it to match the initial lookup, together with the exact mod source SHA and
+upstream tag commit. Compatibility prerelease tags include the full fingerprint
+and full source SHA: `kiln-compat-<upstream-tag>-sdk<fingerprint>-r<source-sha>`.
+A previous beta candidate cannot name or suppress final-content verification.
+The success marker is saved under the same fingerprint only after publication.
+Manual `force=true` and tooling PRs still bypass a cache hit; PRs never publish.
+
+The per-mod CI handles later mod-source revisions until another SDK identity
+appears or an operator forces the check. These prereleases are test candidates,
 **not** stable mod releases, installation instructions, or gameplay approval.
 
 ## When to remove the schedule altogether
