@@ -6,12 +6,14 @@ on:
     tags: ['endless-chests-v*']
     paths:
       - 'EndlessChests/**'
+      - 'tests/endless-chests/**'
       - 'scripts/**'
       - 'NuGet.Config'
       - '.github/workflows/endless-chests.yml'
   pull_request:
     paths:
       - 'EndlessChests/**'
+      - 'tests/endless-chests/**'
       - 'scripts/**'
       - 'NuGet.Config'
       - '.github/workflows/endless-chests.yml'
@@ -53,6 +55,9 @@ jobs:
 
       - name: Validate the settings-only INI
         run: python3 scripts/validate-endless-settings.py
+
+      - name: Test catalogue identity and selection with a fake registry
+        run: dotnet run --project tests/endless-chests/ItemIdentityTests/ItemIdentityTests.csproj -c Release
 
       - name: Test in-game FNV-1a64 name fingerprints and collisions
         run: python3 scripts/test-chest-name-hashes.py
