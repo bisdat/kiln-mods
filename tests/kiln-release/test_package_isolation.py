@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("compat", ROOT / "scripts/build-compat.py")
@@ -107,6 +108,9 @@ class PackageIsolationTests(unittest.TestCase):
                     if args[0] == "dotnet":
                         phase = "pack" if "-t:KilnPack" in args else args[1]
                         phases.append(phase)
+                        self.assertIn("--disable-build-servers", args)
+                        self.assertEqual(kwargs["env"]["MSBUILDDISABLENODEREUSE"], "1")
+                        self.assertEqual(kwargs["env"]["DOTNET_CLI_USE_MSBUILD_SERVER"], "0")
                         caches.append(kwargs["env"]["NUGET_PACKAGES"])
                         self.assertIn(f'Kiln.Sdk/{VERSION}', project.read_text())
                         self.assertIn("verified-kiln", config.read_text())
@@ -129,10 +133,29 @@ class PackageIsolationTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("dotnet"), "requires .NET 10 SDK")
     def test_real_restore_ignores_seeded_same_version_beta_sdk_and_api(self):
+        self.check_real_restore(inherited=False)
+
+    @unittest.skipUnless(shutil.which("dotnet"), "requires .NET 10 SDK")
+    def test_real_restore_with_restrictive_inherited_nuget_config(self):
+        self.check_real_restore(inherited=True)
+
+    def check_real_restore(self, inherited):
         # No network sources: construct both releases locally, warm a beta
         # global cache using real NuGet, then build final with that cache inherited.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            parent = Path(directory)
+            root = parent / "project"
+            root.mkdir()
+            if inherited:
+                # An exact-ID mapping wins over Kiln.* unless cleared. The
+                # missing fallback also makes accidental inheritance observable.
+                (parent / "NuGet.Config").write_text(f'''<configuration>
+<packageSources><clear /><add key="blocked" value="{escape(str(parent / 'blocked-feed'))}" /></packageSources>
+<packageSourceMapping><clear /><packageSource key="blocked">
+<package pattern="Kiln.Sdk" /><package pattern="Kiln.Api" />
+</packageSource></packageSourceMapping>
+<fallbackPackageFolders><clear /><add key="missing" value="{escape(str(parent / 'missing-fallback'))}" /></fallbackPackageFolders>
+</configuration>''')
             project = root / "Probe.csproj"
             project.write_text(f'<Project Sdk="Kiln.Sdk/{VERSION}" />')
             config = root / "NuGet.Config"
@@ -141,17 +164,45 @@ class PackageIsolationTests(unittest.TestCase):
             assets, _, _ = fixtures("beta")
             for name, data in assets.items():
                 (beta_feed / name).write_bytes(data)
-            config.write_text(f'<configuration><packageSources><clear /><add key="beta" value="{beta_feed}" /></packageSources></configuration>')
+            beta_sources = f'<packageSources><clear /><add key="beta" value="{escape(str(beta_feed))}" /></packageSources>'
+            config.write_text(f'''<configuration>
+{beta_sources}
+<packageSourceMapping><clear /><packageSource key="beta"><package pattern="Kiln.*" /></packageSource></packageSourceMapping>
+<fallbackPackageFolders><clear /></fallbackPackageFolders>
+<disabledPackageSources><clear /></disabledPackageSources>
+<auditSources><clear /></auditSources>
+</configuration>''')
             original = config.read_bytes()
             env = dict(os.environ, NUGET_PACKAGES=str(root / "stale-packages"),
                        DOTNET_CLI_HOME=str(root / "cli"), DOTNET_NOLOGO="1",
+                       NUGET_HTTP_CACHE_PATH=str(root / "http"),
+                       NUGET_PLUGINS_CACHE_PATH=str(root / "plugins"),
+                       DOTNET_CLI_USE_MSBUILD_SERVER="0", MSBUILDDISABLENODEREUSE="1",
                        DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1", DOTNET_CLI_TELEMETRY_OPTOUT="1")
+
+            def invoke(environment, command):
+                # Each phase must reload NuGet.Config, even with newer SDKs
+                # that otherwise reuse build servers across dotnet invocations.
+                return subprocess.run(
+                    ["dotnet", command[0], str(project), *command[1:],
+                     "--disable-build-servers", "-p:NuGetAudit=false"],
+                    cwd=root, env=environment, capture_output=True, text=True,
+                )
+
+            if inherited:
+                # Negative control proves the restrictive parent is actually
+                # loaded and reproduces the old fixture's source-mapping error.
+                config.write_text(f"<configuration>{beta_sources}<fallbackPackageFolders><clear /></fallbackPackageFolders></configuration>")
+                failed = invoke(env, ("restore", "--force", "--no-http-cache"))
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("PackageSourceMapping is enabled", failed.stdout + failed.stderr)
+                self.assertIn("beta", failed.stdout + failed.stderr)
+                config.write_bytes(original)
 
             def build(environment):
                 for command in (("restore", "--force", "--no-http-cache"),
                                 ("build", "--no-restore")):
-                    result = subprocess.run(["dotnet", command[0], str(project), *command[1:]],
-                                            cwd=root, env=environment, capture_output=True, text=True)
+                    result = invoke(environment, command)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return (root / "markers.txt").read_text().splitlines()
 

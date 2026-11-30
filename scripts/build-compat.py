@@ -80,7 +80,8 @@ def isolated_nuget():
         env = dict(os.environ)
         env.update(NUGET_PACKAGES=str(isolated / "packages"),
                    NUGET_HTTP_CACHE_PATH=str(isolated / "http"),
-                   NUGET_PLUGINS_CACHE_PATH=str(isolated / "plugins"))
+                   NUGET_PLUGINS_CACHE_PATH=str(isolated / "plugins"),
+                   DOTNET_CLI_USE_MSBUILD_SERVER="0", MSBUILDDISABLENODEREUSE="1")
         try:
             config.write_text(f'''<?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -157,7 +158,9 @@ def build(mod: str) -> None:
             if matches != 1:
                 raise ValueError(f"Missing exact Kiln.Sdk reference in {project}")
             project.write_text(edited, encoding="utf-8")
-            isolation = ("-p:RestoreFallbackFolders=", "-p:RestoreAdditionalProjectFallbackFolders=")
+            # Reused MSBuild nodes can retain NuGet sources across config rewrites.
+            isolation = ("--disable-build-servers", "-p:RestoreFallbackFolders=",
+                         "-p:RestoreAdditionalProjectFallbackFolders=")
             run("dotnet", "restore", str(project), "--force", "--no-http-cache",
                 "--configfile", str(ROOT / "NuGet.Config"), *isolation, env=env)
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore", *isolation, env=env)

@@ -92,12 +92,17 @@ cache directories and a fresh local package feed. A temporary repository
 `NuGet.Config` applies during SDK evaluation as well as restore/build: sources
 are cleared, `Kiln.*` is mapped exclusively to the verified feed, other packages
 can come from nuget.org, and fallback package folders are disabled. Restore is
-forced; all dotnet build commands inherit the isolated cache. Both the project
+forced; all dotnet build commands inherit the isolated cache. Build-server and
+MSBuild node reuse are disabled so configuration from an earlier build cannot
+survive the temporary configuration change. Both the project
 SDK pin and NuGet configuration are restored on failure or success. Run only one
 compatibility build at a time per checkout; CI matrix jobs use separate runners.
 Nothing clears or trusts the user's global package cache. An offline regression
 uses real .NET 10 restore/build with seeded same-version beta SDK/API packages
-to verify that the final fixture packages are used instead.
+to verify that the final fixture packages are used instead. It also deliberately
+inherits restrictive source mappings and a missing fallback directory: a
+negative control proves that the mapping blocks restore, while the corrected
+beta fixture and production isolation clear those settings and build offline.
 
 All six managed builds plus Enhanced Fishing Rod's data-only checks must pass.
 Publication recomputes each mod's fingerprint from its provenance and requires
