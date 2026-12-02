@@ -57,7 +57,9 @@ with .NET 10, and runs `KilnPack`. The output is
 the latest published Kiln dev release that ships an SDK.
 
 Alternatively use the **Package NoClip Toggle** GitHub Actions workflow
-and download its `noclip-toggle-0.1.2` artifact from a successful build.
+and download its `noclip-toggle-0.1.2` artifact from a successful build for
+CI verification. After merge and explicit authorisation, publish the exact
+ZIP used for gameplay acceptance and verify its SHA-256 before uploading it.
 
 ## Acceptance checklist
 
