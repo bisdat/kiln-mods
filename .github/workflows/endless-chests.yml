@@ -31,10 +31,7 @@ jobs:
     name: Build Endless Chests
     runs-on: ubuntu-24.04
     env:
-      # Use the released Kiln SDK commit, not a newer development main,
-      # to avoid an unwarranted 'needs a newer Kiln' launcher warning.
-      KILN_UPSTREAM_SHA: eba9a5e1e0e0044a9146fdd53021a751e2957030
-      KILN_SDK_VERSION: 0.2.0-dev.local.20261107.61500
+      KILN_RELEASE_TAG: v0.2.0-dev.32.9
     steps:
       - uses: actions/checkout@v4
 
@@ -65,8 +62,10 @@ jobs:
       - name: Test case-insensitive FNV name matching
         run: python3 scripts/test-chest-case.py
 
-      - name: Build Kiln SDK and package mod
-        run: bash scripts/build.sh EndlessChests
+      - name: Verify published Kiln SDK and package mod
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/build-compat.sh EndlessChests
 
       - name: Verify all JSON identities and unresolved entries against pinned SDK data
         run: python3 scripts/validate-endless-catalogue.py
@@ -80,7 +79,7 @@ jobs:
       - name: Verify all six dedicated weapon classes and original catalogue preservation
         run: python3 scripts/test-endless-weapon-groups.py
 
-      - name: Stage editable settings and canonical JSON for the release
+      - name: Stage editable settings and canonical JSON for the CI artifact
         run: |
           cp EndlessChests/defaults/endless-chests.defaults.ini bin/Release/endless-chests.defaults.ini
           cp EndlessChests/defaults/catalogue.json bin/Release/endless-chests.catalogue.json
@@ -97,26 +96,3 @@ jobs:
             bin/Release/endless-chests.catalogue.json
           if-no-files-found: error
           retention-days: 90
-
-  release:
-    name: Publish version-tagged release
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/endless-chests-v')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: endless-chests-kiln-package
-          path: dist
-
-      - name: Attach mod ZIP and standalone defaults INI to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/endless-chests-kiln-*.zip
-            dist/endless-chests.defaults.ini
-            dist/endless-chests.catalogue.json
-          generate_release_notes: true
-          fail_on_unmatched_files: true

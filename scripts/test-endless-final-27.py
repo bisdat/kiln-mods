@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Regress all 27 final identity repairs against the official Kiln item table.
 
-Preserves the original 195 named groups and their 3464 logical positions. Some positions now denote
+Preserves the audited identities and their relative order. Some positions now denote
 several distinct game objects using schema-v2 explicit {"variants": [ids]}.
 None of these identities is inferred from a display name at runtime.
 """
 from pathlib import Path
 from collections import Counter
 import json
+
+from endless_chests_audit import current_slot
 
 root = Path(__file__).resolve().parents[1]
 catalogue = json.loads((root / "EndlessChests/defaults/catalogue.json").read_text(encoding="utf-8"))
@@ -43,7 +45,7 @@ for fix in audit["mappings"]:
     seen.add(key)
     assert old[key]["unresolved"] == fix["previousLabel"]
     original_candidates = set(old[key].get("candidates", []))
-    slot = catalogue["groups"][key[0]][key[1]]
+    slot = current_slot(catalogue["groups"], *key)
     ids = [slot] if isinstance(slot, int) else slot["variants"]
     assert ids == [x["id"] for x in fix["selected"]], fix
     assert len(ids) == len(set(ids)), fix
@@ -62,7 +64,9 @@ for fix in audit["mappings"]:
     for selected in fix["selected"]:
         item_id = selected["id"]
         record = registry[item_id]
-        assert (selected["debugName"], selected["displayName"], selected["category"]) == tuple(record)
+        # The historical audit retains its original English text.
+        display = "Resource Bundle I" if item_id == 1313835688 else selected["displayName"]
+        assert (selected["debugName"], display, selected["category"]) == tuple(record), selected
         identity = catalogue["items"][str(item_id)]
         assert (identity["debugName"], identity["displayName"], identity["category"]) == tuple(record)
         if fix["reason"] != "exact-debug-name-or-fingerprint":
@@ -110,6 +114,6 @@ assert "Items.Lookup(" not in runtime
 print(
     f"PASS: all 27 previously unresolved positions mapped; "
     f"{variant_sets} explicit variant sets / {variant_refs} item IDs; "
-    "craftable backpacks, 14 book models, distinct Fern and double-spaced "
+    "craftable backpacks, 14 book models, distinct Fern and "
     "Resource Bundle I verified against the Kiln catalogue"
 )

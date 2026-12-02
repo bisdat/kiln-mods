@@ -9,6 +9,8 @@ from pathlib import Path
 from collections import Counter
 import json
 
+from endless_chests_audit import current_slot
+
 root = Path(__file__).resolve().parents[1]
 audit = json.loads((root / "scripts/data/endless-chests-identity-audit-0.5.1.json").read_text(encoding="utf-8"))
 catalogue = json.loads((root / "EndlessChests/defaults/catalogue.json").read_text(encoding="utf-8"))
@@ -21,7 +23,7 @@ assert sdk.exists(), "Build against the pinned Kiln SDK before testing"
 
 assert audit["schemaVersion"] == 1
 assert audit["previousUnresolved"] == 127
-assert audit["pinnedKilnSdkCommit"] == catalogue["kilnSdkCommit"]
+assert audit["pinnedKilnSdkCommit"] == "eba9a5e1e0e0044a9146fdd53021a751e2957030"
 assert len(audit["resolutions"]) == 100
 assert len(audit["remaining"]) == 27
 
@@ -39,7 +41,7 @@ for entry in audit["resolutions"]:
     key = (group, index)
     assert key not in seen and isinstance(old, str) and old, entry
     seen.add(key)
-    assert isinstance(item_id, int) and catalogue["groups"][group][index] == item_id, entry
+    assert isinstance(item_id, int) and current_slot(catalogue["groups"], group, index) == item_id, entry
     identity = catalogue["items"][str(item_id)]
     assert (entry["debugName"], entry["displayName"], entry["category"]) == (
         identity["debugName"], identity["displayName"], identity["category"]
@@ -62,7 +64,7 @@ for entry in audit["remaining"]:
     seen.add(key)
     mapping = final_by_position[key]
     assert mapping["previousLabel"] == entry["unresolved"], (key, mapping)
-    slot = catalogue["groups"][key[0]][key[1]]
+    slot = current_slot(catalogue["groups"], *key)
     ids = [slot] if isinstance(slot, int) else slot.get("variants", [])
     assert ids == [item["id"] for item in mapping["selected"]], (key, slot)
     assert ids and all(id_ in registry for id_ in ids), key

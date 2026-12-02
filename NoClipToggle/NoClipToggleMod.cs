@@ -43,7 +43,7 @@ public sealed class NoClipToggleMod : Mod
             _key = KeyBindings.Register(BindingId, "Backquote", OnHotkey,
                 "Toggle Kiln NoClip", "NoClip Toggle");
 
-        Log.Info("NoClip Toggle v0.1.1 loaded; configurable key Backquote. Kiln 0.2.0-dev.27+ required.");
+        Log.Info("NoClip Toggle v0.1.2 loaded; configurable key Backquote. Kiln 0.2.0-dev.32.9+ required.");
     }
 
     private void OnHotkey()
@@ -100,7 +100,7 @@ public sealed class NoClipToggleMod : Mod
             if (!before.On && !NoClip.Available)
                 return new(false, false, "NoClip unavailable on this game build or with a conflicting flight mod.");
 
-            var result = NoClip.Set(player, !before.On);
+            var result = NoClip.SetQuietly(player, !before.On);
             if (!result.Ok)
                 return new(false, result.On, result.Message);
 

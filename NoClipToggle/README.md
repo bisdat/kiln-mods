@@ -1,20 +1,22 @@
 # NoClip Toggle for Enshrouded (Kiln)
 
 A tiny client/server Kiln mod that provides a **remappable hotkey** for Kiln's
-native NoClip feature. This mod changes **no movement physics, collisions or
-terrain**; Kiln 0.2.0-dev.27+ performs flight and safe-position recovery.
+native NoClip feature. Kiln handles flight, collision and safe-position recovery.
 
-**Version:** 0.1.1 (backtick shortcut and NoClip toggle accepted in-game on Bazzite/Proton)  
-**Default shortcut:** **backtick key**
+- **Version** 0.1.2 (gameplay acceptance confirmed on Kiln 0.2.0-dev.32.9)
+- **Requires** Kiln 0.2.0-dev.32.9 or newer with mod API 0.2.37 compatibility
+- **Default shortcut** backtick
 
 ## Usage
 
-1. Install the packaged `noclip-toggle-0.1.1.zip` through the Kiln Launcher,
-   enable it in your `core-mods` profile, and start Enshrouded with Kiln dev.27+.
+1. Import `noclip-toggle-0.1.2.zip` through the Kiln Launcher and enable it
+   in the profile you use to start Enshrouded.
 2. In the active profile's `config/rules.json` set `"allowNoClip": true`.
    The server/world owner must permit NoClip.
 3. Enter your hosted world, press **backtick key** once to enable, again to disable.
    The HUD shows `NoClip ON`, `NoClip OFF`, or Kiln's refusal reason.
+   The hotkey uses `NoClip.SetQuietly` to suppress routine chat notices.
+   Kiln still issues safety notices for teleport and recovery from inside terrain.
 4. Open the in-game Kiln menu with **Insert**, choose **Keys**, and remap
    **NoClip Toggle** to another key. Kiln saves that in the profile's
    `config/keybinds.json`.
@@ -41,26 +43,34 @@ Offline single-player does not have normal chat input. For the local
 
 ## Build
 
-Run `bash scripts/build-compat.sh NoClipToggle` from the repository root.
-The builder selects the latest **published** Kiln dev release, verifies its
-release SHA and SDK archive checksums, compiles with .NET 10, then runs
-`KilnPack`. The output is `bin/Release/noclip-toggle-0.1.1.zip`.
+From the repository root in the `kiln-build` Distrobox, run the contract tests
+and build against the minimum supported SDK:
+
+```bash
+python3 -m unittest discover -s tests/noclip-toggle -p 'test_*.py' -v
+KILN_RELEASE_TAG=v0.2.0-dev.32.9 bash scripts/build-compat.sh NoClipToggle
+```
+
+The builder verifies the release commit and SDK package checksums, compiles
+with .NET 10, and runs `KilnPack`. The output is
+`bin/Release/noclip-toggle-0.1.2.zip`. Without `KILN_RELEASE_TAG`, it selects
+the latest published Kiln dev release that ships an SDK.
 
 Alternatively use the **Package NoClip Toggle** GitHub Actions workflow
-and download its `noclip-toggle-0.1.1` artifact from a successful build.
+and download its `noclip-toggle-0.1.2` artifact from a successful build for
+CI verification. After merge and explicit authorisation, publish the exact
+ZIP used for gameplay acceptance and verify its SHA-256 before uploading it.
 
 ## Acceptance checklist
 
 - Hotkey works in hosted Bazzite/Proton without opening a terminal.
-- HUD reports ON and OFF, and actual movement follows each change.
-- Disabling inside terrain safely restores to a free location (Kiln owns this).
+- HUD reports ON and OFF, movement follows each change, and the hotkey sends no routine chat notices.
+- Disabling inside terrain restores to a free location and shows the safety notice.
 - Key can be rebound through Kiln's Keys menu.
-- Toggling after a teleport/death reads the true Kiln state.
+- Teleporting while NoClip is on shows Kiln's safety notice. Toggling after teleport or death reads Kiln's live state.
+- Kiln's built-in `/noclip` still issues its usual command feedback.
 - Remote-server requests cannot affect another player or bypass permissions.
 
-NoClip itself (through Kiln's console) was accepted in-game on
-14 November 2026; this convenience mod still requires its own hotkey test.
-The intermittent Sneak/down movement observed in Kiln belongs to the
-upstream movement implementation, not this toggle.
+The v0.1.1 backtick shortcut and toggle passed in-game on Bazzite/Proton.
 
 License: MIT (repository root).
