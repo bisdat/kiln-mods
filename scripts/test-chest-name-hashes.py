@@ -47,8 +47,10 @@ for name in all_names:
         raise AssertionError(f"FNV collision: {name!r} vs {by_hash[key]!r}")
     by_hash[key] = name
 
-assert by_hash[0x35F105E7ECC53E32] == "Starter Blocks"
-assert by_hash[0xC26501E3ADE7DA3C] == "Tools"
+assert 0x35F105E7ECC53E32 not in by_hash
+assert by_hash[fnv1a64("-Starter Blocks")] == "-Starter Blocks"
+assert 0xC26501E3ADE7DA3C not in by_hash
+assert by_hash[fnv1a64("-Tools")] == "-Tools"
 assert by_hash[fnv1a64("Empty")] == "Empty"
 
 # The destructive Empty command accepts any capitalization, without accepting

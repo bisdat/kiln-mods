@@ -12,4 +12,4 @@ REMOVED_POSITIONS = {
 def current_slot(groups, group, position):
     removed = REMOVED_POSITIONS.get(group, ())
     assert position not in removed, (group, position)
-    return groups[group][position - sum(i < position for i in removed)]
+    return groups["-" + group][position - sum(i < position for i in removed)]

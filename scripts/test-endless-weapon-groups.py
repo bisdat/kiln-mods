@@ -21,32 +21,32 @@ assert data["schemaVersion"] == 2
 assert data["kilnSdkCommit"] == "2c4466f6feb5c60e31b57684261ccba2e77f8096"
 
 ORDER = (
-    "One-Handed Melee",
-    "One-Handed Melee 2",
-    "One-Handed Melee 3",
-    "Two-Handed Melee",
-    "Two-Handed Melee 2",
-    "Daggers",
-    "Bows",
-    "Wands",
-    "Staffs",
-    "Shields",
+    "-One-Handed Melee",
+    "-One-Handed Melee 2",
+    "-One-Handed Melee 3",
+    "-Two-Handed Melee",
+    "-Two-Handed Melee 2",
+    "-Daggers",
+    "-Bows",
+    "-Wands",
+    "-Staffs",
+    "-Shields",
 )
 PARTS = {
-    "One-Handed Melee": 3,
-    "Two-Handed Melee": 2,
-    "Daggers": 1,
-    "Bows": 1,
-    "Wands": 1,
-    "Staffs": 1,
+    "-One-Handed Melee": 3,
+    "-Two-Handed Melee": 2,
+    "-Daggers": 1,
+    "-Bows": 1,
+    "-Wands": 1,
+    "-Staffs": 1,
 }
 COUNTS = {
-    "One-Handed Melee": 153,
-    "Two-Handed Melee": 107,
-    "Daggers": 60,
-    "Bows": 62,
-    "Wands": 58,
-    "Staffs": 49,
+    "-One-Handed Melee": 153,
+    "-Two-Handed Melee": 107,
+    "-Daggers": 60,
+    "-Bows": 62,
+    "-Wands": 58,
+    "-Staffs": 49,
 }
 PATTERN = re.compile(
     r"(?:Craft_)?Weapon_(T(?:[0-9]+|X)(?:-TX)?)_(1H|2H)_(.+)"
@@ -83,14 +83,14 @@ assert sum(len(x) for x in groups.values()) == 5221
 assert tuple(list(groups)[195:205]) == ORDER, "Append ten class groups after the original groups"
 
 assert fnv_codepoints(
-    name + "\t" + "|".join(map(slot_text, entries)) + "\n"
-    for name, entries in groups.items() if name != "Blocks"
+    name.removeprefix("-") + "\t" + "|".join(map(slot_text, entries)) + "\n"
+    for name, entries in groups.items() if name != "-Blocks"
 ) == "e6fcbfd491783b07", "The 229 retained groups changed after the Twitch Drop exclusions"
 
 original_groups = list(groups.items())[:195]
 assert sum(map(lambda g: len(g[1]), original_groups)) == 3453
 assert fnv_codepoints(
-    name + "\t" + "|".join(map(slot_text, entries)) + "\n"
+    name.removeprefix("-") + "\t" + "|".join(map(slot_text, entries)) + "\n"
     for name, entries in original_groups
 ) == "5141671cd59c879a", "The 195 pre-weapon groups changed after the Twitch Drop exclusions"
 
@@ -115,15 +115,15 @@ for line in SDK.read_text(encoding="utf-8").splitlines():
         continue
     tier, hand, detail = m.groups()
     if "dagger" in detail.lower():
-        group = "Daggers"
+        group = "-Daggers"
     elif "bow" in detail.lower():
-        group = "Bows"
+        group = "-Bows"
     elif "wand" in detail.lower():
-        group = "Wands"
+        group = "-Wands"
     elif "staff" in detail.lower():
-        group = "Staffs"
+        group = "-Staffs"
     else:
-        group = "One-Handed Melee" if hand == "1H" else "Two-Handed Melee"
+        group = "-One-Handed Melee" if hand == "1H" else "-Two-Handed Melee"
     typed[group].append((tier, debug, item_id))
 
 assert len(excluded) == 21, "Do not treat torches, throwables or test objects as handheld melee/magic weapons"
@@ -177,7 +177,7 @@ assert len(shield_rows) == 58, len(shield_rows)
 assert len(decorative_or_spell) == 7, decorative_or_spell
 shield_rows.sort(key=lambda x: (tier_order(x[0]), x[1], x[2]))
 expected_shields = [item_id for _, _, item_id in shield_rows]
-assert groups["Shields"] == expected_shields
+assert groups["-Shields"] == expected_shields
 assert len(expected_shields) == len(set(expected_shields)) == 58
 assert set(expected_shields).isdisjoint(all_weapon_ids)
 assert not set(expected_shields).intersection(decorative_or_spell)
@@ -185,7 +185,7 @@ for item_id in expected_shields:
     ident = items[str(item_id)]
     assert (ident["debugName"], ident["displayName"], ident["category"]) == registered[item_id]
     assert ident["category"] == "Equipment"
-expected_groups["Shields"] = len(expected_shields)
+expected_groups["-Shields"] = len(expected_shields)
 assert not (set(map(str, LATER_WEAPONS | LATER_SHIELDS)) & set(items))
 assert all(registered[id_][2] == "Weapons" for id_ in LATER_WEAPONS)
 assert all(registered[id_][2] == "Equipment" for id_ in LATER_SHIELDS)
