@@ -1,12 +1,22 @@
-"""Check the installable prototype archive without extracting or deploying it."""
+"""Check the installable mod archive without extracting or deploying it."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
-import sys
+import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 
-package = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("package", type=Path)
+parser.add_argument("--sdk-version", default="0.2.0-dev.32.10")
+args = parser.parse_args()
+package = args.package
+root = Path(__file__).resolve().parents[2]
+project = ET.parse(root / "EmbervaleTeleport/EmbervaleTeleport.csproj")
+services = project.findtext(".//KilnServices", "").split(";")
+if sorted(services) != sorted("Blocks Build Chat Client Map Network Permissions Queries Ui World".split()):
+    raise SystemExit(f"Unexpected KilnServices declaration: {services}")
 prefix = "embervale-teleport/"
 expected_files = {
     prefix + "EmbervaleTeleport.dll",
@@ -19,6 +29,7 @@ expected_manifest = {
     "version": "0.1.5",
     "apiVersion": "0.2.38",
     "side": "both",
+    "clients": "none",
     "entryAssembly": "EmbervaleTeleport.dll",
     "license": "MIT",
 }
@@ -34,8 +45,14 @@ with ZipFile(package) as archive:
         if manifest.get(key) != expected:
             raise SystemExit(f"Unexpected manifest {key}: {manifest.get(key)!r}")
     build = manifest.get("kilnBuild", {})
-    if not build.get("version", "").startswith("0.2.0-dev.32.10+") or build.get("api") != "0.2.38":
+    if not build.get("version", "").startswith(args.sdk_version + "+") or not build.get("api"):
         raise SystemExit(f"Unexpected SDK build identity: {build}")
+    if args.sdk_version == "0.2.0-dev.32.10" and build["api"] != "0.2.38":
+        raise SystemExit(f"Unexpected pinned SDK API: {build}")
+    for name, source in (("LICENSE", root / "LICENSE"),
+                         ("THIRD_PARTY_LICENSES.txt", root / "EmbervaleTeleport/THIRD_PARTY_LICENSES.txt")):
+        if archive.read(prefix + name) != source.read_bytes():
+            raise SystemExit(f"Packaged {name} differs from repository notice")
     if not archive.read(prefix + "EmbervaleTeleport.dll").startswith(b"MZ"):
         raise SystemExit("The entry DLL does not have a PE header.")
     attribution = archive.read(prefix + "THIRD_PARTY_LICENSES.txt").decode()

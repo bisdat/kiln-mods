@@ -1,4 +1,4 @@
-name: Package Embervale Teleport prototype
+name: Package Embervale Teleport
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
     paths:
       - 'EmbervaleTeleport/**'
       - 'tests/embervale-teleport/**'
+      - 'scripts/build.sh'
       - 'scripts/build-compat.*'
       - 'scripts/resolve-kiln-release.py'
       - '.github/workflows/embervale-teleport.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'EmbervaleTeleport/**'
       - 'tests/embervale-teleport/**'
+      - 'scripts/build.sh'
       - 'scripts/build-compat.*'
       - 'scripts/resolve-kiln-release.py'
       - '.github/workflows/embervale-teleport.yml'
@@ -34,15 +36,17 @@ jobs:
       - name: Run managed simulations
         run: dotnet run --project tests/embervale-teleport -c Release
       - name: Build and package with the verified official SDK
-        env:
-          KILN_RELEASE_TAG: v0.2.0-dev.32.10
-        run: bash scripts/build-compat.sh EmbervaleTeleport
+        run: bash scripts/build.sh EmbervaleTeleport
       - name: Verify ZIP and manifest
         run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.5.zip
+      - name: Record package and provenance checksums
+        working-directory: bin/Release
+        run: sha256sum embervale-teleport-0.1.5.zip kiln-sdk-provenance.json > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: embervale-teleport-0.1.5-prototype
+          name: embervale-teleport-0.1.5
           path: |
             bin/Release/embervale-teleport-0.1.5.zip
             bin/Release/kiln-sdk-provenance.json
+            bin/Release/SHA256SUMS
           if-no-files-found: error
