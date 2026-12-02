@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "kilnSdkCommit": "eba9a5e1e0e0044a9146fdd53021a751e2957030",
+  "kilnSdkCommit": "2c4466f6feb5c60e31b57684261ccba2e77f8096",
   "items": {
     "3087876": {
       "displayName": "Superior Mana Potion",
@@ -23,7 +23,7 @@
       "category": "BuildTools"
     },
     "9501187": {
-      "displayName": "Ashwind Strider Pants",
+      "displayName": "Sky Specter Pants",
       "debugName": "Armor_T7_Ranger_Archer_DPS_Legs_Loot",
       "category": "Equipment"
     },
@@ -428,7 +428,7 @@
       "category": "ColorPalette"
     },
     "103223166": {
-      "displayName": "Grey Blades",
+      "displayName": "Gray Blades",
       "debugName": "Weapon_T5_2H_Daggers_Poison",
       "category": "Weapons"
     },
@@ -2297,11 +2297,6 @@
       "debugName": "Block_T2_Wood_TimberframeBrick_REWARD",
       "category": "BuildTools"
     },
-    "627624860": {
-      "displayName": "Flower Wreath",
-      "debugName": "Prop_Decoration_TX_Flower_Wreath_TwitchDrop",
-      "category": "BuildTools"
-    },
     "628676871": {
       "displayName": "Small Wall Mounted Steel Brazier",
       "debugName": "Prop_Decoration_Comfort_T5_IlluminationWall2",
@@ -3548,7 +3543,7 @@
       "category": "Weapons"
     },
     "957857094": {
-      "displayName": "Ashwind Strider Gloves",
+      "displayName": "Sky Specter Gloves",
       "debugName": "Armor_T7_Ranger_Archer_DPS_Arms",
       "category": "Equipment"
     },
@@ -3788,7 +3783,7 @@
       "category": "Materials"
     },
     "1027373177": {
-      "displayName": "Sky Specter Pants",
+      "displayName": "Ashwind Strider Pants",
       "debugName": "Armor_T7_Ranger_Assassin_Legs",
       "category": "Equipment"
     },
@@ -3866,11 +3861,6 @@
       "displayName": "Poisoned Golden Steel Arrow",
       "debugName": "Ammo_T6_Arrow_Steel_Gold_Poison_lvl44",
       "category": "Ammunition"
-    },
-    "1050997793": {
-      "displayName": "Robotic Arm",
-      "debugName": "Prop_Decoration_TX_Ancient_Robot_Arm_01_B_TwitchDrop",
-      "category": "BuildTools"
     },
     "1051721148": {
       "displayName": "Molten Axe",
@@ -4121,11 +4111,6 @@
       "displayName": "Runes",
       "debugName": "Material_T1_Token_WeaponUpgrade_Rune01",
       "category": "Materials"
-    },
-    "1101637290": {
-      "displayName": "Large Salon Mirror",
-      "debugName": "Prop_Decoration_T5_Mirror_Large_TwitchDrop",
-      "category": "BuildTools"
     },
     "1101771322": {
       "displayName": "Ancient Greenery",
@@ -4908,7 +4893,7 @@
       "category": "Ammunition"
     },
     "1313835688": {
-      "displayName": "Resource  Bundle I",
+      "displayName": "Resource Bundle I",
       "debugName": "Prop_Decoration_T1_RessourceBundle_01",
       "category": "BuildTools"
     },
@@ -6212,11 +6197,6 @@
       "debugName": "Craft_Weapon_T6_2H_Lore_StaffEpic_ministory_17",
       "category": "Weapons"
     },
-    "1622296983": {
-      "displayName": "Garden Gnome",
-      "debugName": "Prop_Decoration_T1_GardenGnome_03b_TwitchDrop",
-      "category": "BuildTools"
-    },
     "1623763025": {
       "displayName": "Fell Dragon Youngling Head",
       "debugName": "Material_TX_Trophy_Fell_Dragon_head",
@@ -6413,7 +6393,7 @@
       "category": "Weapons"
     },
     "1676125574": {
-      "displayName": "Ashwind Strider Boots",
+      "displayName": "Sky Specter Boots",
       "debugName": "Armor_T7_Ranger_Archer_DPS_Boots_Loot",
       "category": "Equipment"
     },
@@ -6848,7 +6828,7 @@
       "category": "BuildTools"
     },
     "1783580935": {
-      "displayName": "Sky Specter Helmet",
+      "displayName": "Ashwind Strider Hood",
       "debugName": "Armor_T7_Ranger_Assassin_Helmet",
       "category": "Equipment"
     },
@@ -8307,11 +8287,6 @@
       "debugName": "Prop_Collection_WeaponStandWall_2Hander",
       "category": "BuildTools"
     },
-    "2148329352": {
-      "displayName": "Hophare Pillow",
-      "debugName": "Prop_Decoration_TX_Pillow_Animal_01_TwitchDrop",
-      "category": "BuildTools"
-    },
     "2149011961": {
       "displayName": "Purified Slime",
       "debugName": "Material_T2_GlowDirt_Green",
@@ -8622,11 +8597,6 @@
       "debugName": "_Prop_Decoration_Comfort_T2_Lantern_01_A_Ceiling_01",
       "category": "BuildTools"
     },
-    "2236552740": {
-      "displayName": "Flightless Redtail Pillow",
-      "debugName": "Prop_Decoration_TX_Pillow_Animal_03_TwitchDrop",
-      "category": "BuildTools"
-    },
     "2237590597": {
       "displayName": "Guardian Boots",
       "debugName": "Armor_T3_Warrior_Tank_Boots_Loot",
@@ -8883,7 +8853,7 @@
       "category": "Materials"
     },
     "2298603989": {
-      "displayName": "Nettle  Seedling",
+      "displayName": "Nettle Seedling",
       "debugName": "T2_Seedling_Herb_Nettle",
       "category": "BuildTools"
     },
@@ -8964,7 +8934,7 @@
     },
     "2318148753": {
       "displayName": "Scavenger Scattershot Head",
-      "debugName": "Material_TX_Trophy_Scavenger_Deep_Forest_Heavy_head",
+      "debugName": "Material_TX_Trophy_Scavenger_Deepforest_Heavy_head",
       "category": "Materials"
     },
     "2321570331": {
@@ -9098,7 +9068,7 @@
       "category": "Weapons"
     },
     "2348338388": {
-      "displayName": "Wood Banister VI",
+      "displayName": "Wood Banister IV",
       "debugName": "Prop_Decoration_T1_Mines_Banister_4m_04",
       "category": "BuildTools"
     },
@@ -9652,11 +9622,6 @@
       "debugName": "Prop_Decoration_T6_WoodTotem_04_A",
       "category": "BuildTools"
     },
-    "2469035941": {
-      "displayName": "Prized Skull Trophy",
-      "debugName": "Prop_Decoration_T6_Trophy_Skull_02_A_Twitch",
-      "category": "BuildTools"
-    },
     "2473776559": {
       "displayName": "Bird Feeder",
       "debugName": "Animal_Farm_Feeder_Turkey",
@@ -9773,7 +9738,7 @@
       "category": "Collectibles"
     },
     "2509370398": {
-      "displayName": "Ashwind Strider Hood",
+      "displayName": "Sky Specter Helmet",
       "debugName": "Armor_T7_Ranger_Archer_DPS_Helmet",
       "category": "Equipment"
     },
@@ -10046,11 +10011,6 @@
       "displayName": "Twisting Wand",
       "debugName": "Weapon_T4_1H_Wand_01_Fog",
       "category": "Weapons"
-    },
-    "2569698570": {
-      "displayName": "Diamond Wall Emblem",
-      "debugName": "Prop_Decoration_TX_WallEmblem_Diamond_01_TwitchDrop",
-      "category": "BuildTools"
     },
     "2569708054": {
       "displayName": "Iron Vukah Brawler Trophy",
@@ -10998,8 +10958,8 @@
       "category": "BuildTools"
     },
     "2799025465": {
-      "displayName": "Lightning Trap",
-      "debugName": "Prop_Logic_Trap_Lightning",
+      "displayName": "Projectile Launcher",
+      "debugName": "Prop_Logic_Trap_Projectile_Launcher",
       "category": "BuildTools"
     },
     "2799925853": {
@@ -11320,11 +11280,6 @@
     "2862710104": {
       "displayName": "Stone Side Table",
       "debugName": "Prop_Decoration_Comfort4_T3_Table_Small",
-      "category": "BuildTools"
-    },
-    "2863367984": {
-      "displayName": "Astronomy Desk",
-      "debugName": "Prop_Decoration_TX_AncientAstronomy_Desk_02_TwitchDrop",
       "category": "BuildTools"
     },
     "2863750697": {
@@ -12198,7 +12153,7 @@
       "category": "Equipment"
     },
     "3063700121": {
-      "displayName": "Cylindrical Pillow",
+      "displayName": "Cylindrical Pillow III",
       "debugName": "Prop_Decoration_Comfort_T4_Pillow_cylinder",
       "category": "BuildTools"
     },
@@ -14007,11 +13962,6 @@
       "debugName": "Prop_Decoration_Comfort1_T0_Table_Medium",
       "category": "BuildTools"
     },
-    "3507499853": {
-      "displayName": "Fae Deer Pillow",
-      "debugName": "Prop_Decoration_TX_Pillow_Animal_02_TwitchDrop",
-      "category": "BuildTools"
-    },
     "3509012331": {
       "displayName": "Mycelium",
       "debugName": "Material_T1_FogTerrain_Mycelium",
@@ -15097,11 +15047,6 @@
       "debugName": "Key_Silver01",
       "category": "Materials"
     },
-    "3748979170": {
-      "displayName": "Heart Pillow",
-      "debugName": "Prop_Decoration_TX_Pillow_Heart_TwitchDrop",
-      "category": "BuildTools"
-    },
     "3749540900": {
       "displayName": "Tin Ore",
       "debugName": "Material_T3_Ore_Tin",
@@ -15348,7 +15293,7 @@
       "category": "Weapons"
     },
     "3816958569": {
-      "displayName": "Sky Specter Gloves",
+      "displayName": "Ashwind Strider Gloves",
       "debugName": "Armor_T7_Ranger_Assassin_Arms",
       "category": "Equipment"
     },
@@ -15478,7 +15423,7 @@
       "category": "BuildTools"
     },
     "3848555966": {
-      "displayName": "Sky Specter Boots",
+      "displayName": "Ashwind Strider Boots",
       "debugName": "Armor_T7_Ranger_Assassin_Boots_Loot",
       "category": "Equipment"
     },
@@ -15543,7 +15488,7 @@
       "category": "BuildTools"
     },
     "3859579931": {
-      "displayName": "Sky Specter Chest",
+      "displayName": "Ashwind Strider Chest",
       "debugName": "Armor_T7_Ranger_Assassin_Chest_Loot",
       "category": "Equipment"
     },
@@ -17138,7 +17083,7 @@
       "category": "Weapons"
     },
     "4233399791": {
-      "displayName": "Ashwind Strider Chest",
+      "displayName": "Sky Specter Chest",
       "debugName": "Armor_T7_Ranger_Archer_DPS_Chest_Loot",
       "category": "Equipment"
     },
@@ -18166,7 +18111,6 @@
       3711901465,
       2655579347,
       2703911785,
-      2863367984,
       606217020,
       1006888198,
       3419379175,
@@ -18251,7 +18195,6 @@
       662663034,
       1977753491,
       2273496401,
-      2569698570,
       3646011305,
       3340302763,
       467801292,
@@ -18267,7 +18210,6 @@
       3593229714,
       3462191401,
       1936163292,
-      3507499853,
       3199036832,
       421729762,
       3874161852,
@@ -18275,9 +18217,6 @@
       337744460,
       2692198359,
       1568297956,
-      2236552740,
-      627624860,
-      1622296983,
       3716077081,
       2027224453,
       3758178692,
@@ -18309,14 +18248,12 @@
       1383912137,
       2222512957,
       3024345321,
-      3748979170,
       2432974923,
       730996074,
       3039353110,
       321715549,
       897401785,
       888761991,
-      2148329352,
       190504416,
       1753788725,
       4057512959,
@@ -18356,7 +18293,6 @@
       4040513107,
       3415299643,
       554708154,
-      1101637290,
       461254565,
       1522497299,
       310741113,
@@ -18381,13 +18317,11 @@
       2605453799,
       3918097779,
       3805998945,
-      2469035941,
       3497143920,
       202751450,
       3900443252,
       1266442343,
       2717313341,
-      1050997793,
       2979819557,
       785918372,
       452415655,

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Check all six weapon classes plus equipable shields against Kiln item IDs.
 
-Use weapon debug identities, not ambiguous display names. Retain every
-existing v0.5.2 group and item verbatim, and partition complete weapon
-classes into separate <=72-slot Magic Chest groups.
+Use weapon debug identities and preserve the v0.5.2 groups with the approved exclusions.
+Check the original weapon roster in separate <=72-slot Magic Chest groups.
 """
 from collections import defaultdict
 from pathlib import Path
@@ -19,7 +18,7 @@ groups = data["groups"]
 items = data["items"]
 
 assert data["schemaVersion"] == 2
-assert data["kilnSdkCommit"] == "eba9a5e1e0e0044a9146fdd53021a751e2957030"
+assert data["kilnSdkCommit"] == "2c4466f6feb5c60e31b57684261ccba2e77f8096"
 
 ORDER = (
     "One-Handed Melee",
@@ -52,6 +51,17 @@ COUNTS = {
 PATTERN = re.compile(
     r"(?:Craft_)?Weapon_(T(?:[0-9]+|X)(?:-TX)?)_(1H|2H)_(.+)"
 )
+SHIELD = re.compile(r"(?:Craft_)?Shield_(T(?:[0-9]+|X)(?:-TX)?)_(.+)")
+
+# The refreshed SDK also includes these additions beyond the accepted roster.
+# Keep them out of the existing groups until their inclusion is reviewed.
+LATER_WEAPONS = {
+    12775639, 494761569, 917796257, 1434284689, 2203741158, 2274176213,
+    2694513109, 2796665299, 2938386803, 2969769051, 3124252343,
+    3284660611, 3449400304, 3598042726, 3652440834, 3840825983,
+    4035783053, 4195570840,
+}
+LATER_SHIELDS = {3344567238}
 
 def fnv_codepoints(lines):
     """Portable fingerprint of the original catalogue's ordered Unicode text."""
@@ -68,21 +78,21 @@ def slot_text(value):
     assert set(value) == {"variants"} and len(value["variants"]) >= 2
     return ",".join(map(str, value["variants"]))
 
-assert len(groups) == 230 and len(items) == 3481
-assert sum(len(x) for x in groups.values()) == 5232
+assert len(groups) == 230 and len(items) == 3470
+assert sum(len(x) for x in groups.values()) == 5221
 assert tuple(list(groups)[195:205]) == ORDER, "Append ten class groups after the original groups"
 
 assert fnv_codepoints(
     name + "\t" + "|".join(map(slot_text, entries)) + "\n"
     for name, entries in groups.items() if name != "Blocks"
-) == "f2f5290be9cad17d", "The 229 retained groups changed"
+) == "e6fcbfd491783b07", "The 229 retained groups changed after the Twitch Drop exclusions"
 
 original_groups = list(groups.items())[:195]
-assert sum(map(lambda g: len(g[1]), original_groups)) == 3464
+assert sum(map(lambda g: len(g[1]), original_groups)) == 3453
 assert fnv_codepoints(
     name + "\t" + "|".join(map(slot_text, entries)) + "\n"
     for name, entries in original_groups
-) == "3d513abf06d105ac", "The 195 accepted pre-weapon groups changed"
+) == "5141671cd59c879a", "The 195 pre-weapon groups changed after the Twitch Drop exclusions"
 
 registered = {}
 typed = defaultdict(list)
@@ -97,6 +107,9 @@ for line in SDK.read_text(encoding="utf-8").splitlines():
     if category != "Weapons":
         continue
     m = PATTERN.fullmatch(debug)
+    if item_id in LATER_WEAPONS:
+        assert m, (item_id, debug)
+        continue
     if not m:
         excluded.append(item_id)
         continue
@@ -147,13 +160,15 @@ assert not (set(excluded) & all_weapon_ids)
 # Shields live under SDK category "Equipment", not "Weapons". Only
 # equippable Shield_Tx and Craft_Shield_Tx identities qualify; decorative
 # wall mounts and defensive spells must not be treated as equipable shields.
-SHIELD = re.compile(r"(?:Craft_)?Shield_(T(?:[0-9]+|X)(?:-TX)?)_(.+)")
 shield_rows = []
 decorative_or_spell = []
 for item_id, (debug, display, category) in registered.items():
     if "shield" not in debug.lower() and "shield" not in display.lower():
         continue
     match = SHIELD.fullmatch(debug)
+    if item_id in LATER_SHIELDS:
+        assert category == "Equipment" and match, (item_id, debug, category)
+        continue
     if category == "Equipment" and match:
         shield_rows.append((match.group(1), debug, item_id))
     else:
@@ -171,6 +186,9 @@ for item_id in expected_shields:
     assert (ident["debugName"], ident["displayName"], ident["category"]) == registered[item_id]
     assert ident["category"] == "Equipment"
 expected_groups["Shields"] = len(expected_shields)
+assert not (set(map(str, LATER_WEAPONS | LATER_SHIELDS)) & set(items))
+assert all(registered[id_][2] == "Weapons" for id_ in LATER_WEAPONS)
+assert all(registered[id_][2] == "Equipment" for id_ in LATER_SHIELDS)
 
 for weapon_id in all_weapon_ids:
     assert str(weapon_id) in items
@@ -180,11 +198,11 @@ for weapon_id in all_weapon_ids:
 
 new_ids = all_weapon_ids | set(expected_shields)
 original_items = [(id_, identity) for id_, identity in items.items() if int(id_) not in new_ids]
-assert len(original_items) == 2934
+assert len(original_items) == 2923
 assert fnv_codepoints(
     f'{id_}\t{identity["debugName"]}\t{identity["displayName"]}\t{identity["category"]}\n'
     for id_, identity in original_items
-) == "bcf1cc9827d4bd72", "A verified pre-weapon item identity changed"
+) == "44fc6827f547546f", "A verified pre-weapon item identity changed"
 
 # Every new entry must be a classified weapon or equippable shield; legacy
 # entries may refer to other categories. All seven classes are disjoint and complete.
@@ -196,4 +214,4 @@ print(f"PASS: six weapon classes / nine groups plus Shields; {len(all_weapon_ids
       f"weapons + {len(expected_shields)} equipable shields, all verified; "
       f"{len(excluded)} unrelated Weapons and {len(decorative_or_spell)} decorative/spell shields excluded")
 print("New chest groups: " + ", ".join(f"{name}={count}" for name, count in expected_groups.items()))
-print("PASS: all original 195 groups / 3464 positions and 2934 identities unchanged")
+print("PASS: original 195 groups retain 3453 positions and 2923 item records after eleven exclusions")

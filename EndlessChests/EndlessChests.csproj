@@ -1,8 +1,9 @@
-<Project Sdk="Kiln.Sdk/0.2.0-dev.local.20261107.61500">
+<Project Sdk="Kiln.Sdk/0.2.0-dev.32.9">
   <PropertyGroup>
     <KilnModId>endless-chests-kiln</KilnModId>
     <KilnModName>Endless Chests (Kiln)</KilnModName>
-    <Version>0.6.4</Version>
+    <Version>0.6.5</Version>
+    <KilnApiVersion>0.2</KilnApiVersion>
     <Authors>bisdat</Authors>
     <Description>Persistent, safe chest refills through the Kiln SDK item transaction service.</Description>
     <PackageProjectUrl>https://github.com/bisdat/kiln-mods</PackageProjectUrl>
@@ -12,6 +13,7 @@
     <KilnGameIds>None</KilnGameIds>
   </PropertyGroup>
   <ItemGroup>
+    <KilnDependency Include="kiln" Version="&gt;=0.2.0-dev.32.8" />
     <EmbeddedResource Include="defaults/endless-chests.defaults.ini" LogicalName="EndlessChests.DefaultSettingsIni" />
     <EmbeddedResource Include="defaults/catalogue.json" LogicalName="EndlessChests.CatalogueJson" />
   </ItemGroup>

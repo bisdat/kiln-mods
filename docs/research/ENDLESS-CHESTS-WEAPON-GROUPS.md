@@ -4,7 +4,7 @@
 
 The user requested dedicated groups for **one-handed melee, two-handed melee, daggers, bows, wands and staffs**, then added **shields** before merging the same PR, following the accepted 0.5.2 catalogue reconciliation. This release is a **new catalogue feature**, not a change to the refill runtime or to the original 195 groups.
 
-The identity authority is `frostdev-ops/kiln`'s `managed/services/Kiln.Items/Data/items.tsv`, pinned by this repository at commit `eba9a5e1e0e0044a9146fdd53021a751e2957030`. The entire table is identical to the official Kiln `v0.2.0-dev.28` revision `2301cc5fd3138aa91119e8bc0f082569218315cd` (4,262 records, no changed game IDs or metadata). The 489 typed weapons use SDK category `Weapons`; the 58 equipable shields use `Equipment`.
+The v0.6.0 roster came from Kiln's `managed/services/Kiln.Items/Data/items.tsv` at commit `eba9a5e1e0e0044a9146fdd53021a751e2957030`. That table matches the official Kiln `v0.2.0-dev.28` revision `2301cc5fd3138aa91119e8bc0f082569218315cd` (4,262 records). The 489 typed weapons use SDK category `Weapons` and the 58 equipable shields use `Equipment`. The dev.32.9 catalogue refresh preserves this roster. Its 18 additional weapons and one shield are outside the accepted groups.
 
 ## Exact classification contract
 
@@ -60,7 +60,7 @@ Items within a class are ordered by ascending internal tier (`T0` to `T7`, placi
 | Unresolved entries | 0 | 0 |
 | Original multi-variant positions | 11 | 11 |
 
-`scripts/test-endless-weapon-groups.py` computes the expected group membership directly from the pinned SDK, tests exactly 489 non-overlapping weapon IDs and 58 equipable shield IDs, verifies the entire original 195-group membership and 2,934-item metadata using fixed FNV fingerprints, ensures all numeric identities match the SDK, excludes five decorative shield props and two magical shield spells, and enforces the 72-item maximum group size. This runs in both the normal stable package CI and the latest official Kiln compatibility workflow. The original v0.5.1 and v0.5.2 correction tests still run.
+`scripts/test-endless-weapon-groups.py` checks exactly 489 non-overlapping weapon IDs and 58 equipable shield IDs against the pinned SDK, excludes five decorative shield props and two magical shield spells, and enforces the 72-item maximum. FNV fingerprints pin the original 195 groups and their item metadata after the eleven v0.6.5 exclusions. The normal package and latest-SDK workflows run this check alongside the v0.5.1 and v0.5.2 correction tests.
 
 ## In-game acceptance
 
