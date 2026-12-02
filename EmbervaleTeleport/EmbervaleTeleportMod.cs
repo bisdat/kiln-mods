@@ -7,6 +7,7 @@ public sealed class EmbervaleTeleportMod : Mod
     internal const string MoveActionId = "teleport-landing-v15";
     internal const string DiagnosticActionId = "teleport-here";
     private readonly RequestLedger<(ulong Account, Guid Character, EntityId Entity)> _requests = new();
+    private ModConfig<EmbervaleTeleportServerConfig> _serverConfig = null!;
     private ClientGesture? _gesture;
     private IDisposable? _diagnosticAction;
     private IDisposable? _moveAction;
@@ -16,6 +17,7 @@ public sealed class EmbervaleTeleportMod : Mod
     public override void OnLoad()
     {
         // Register before a hosted world opens. A joined client's own registration is unused.
+        _serverConfig = Config.Register<EmbervaleTeleportServerConfig>(ConfigKind.Server);
         var permission = MapPermission.Custom(CheckMapPermission);
         _diagnosticAction = MapActions.Handle(DiagnosticActionId, permission, request => Handle(request, viaMap: true));
         _moveAction = MapActions.Handle(MoveActionId, permission, request => Handle(request, viaMap: true));
@@ -232,41 +234,51 @@ public sealed class EmbervaleTeleportMod : Mod
             return MapActionResult.Fail("Server terrain or teleport service unavailable.");
         var x = request.Position.X;
         var z = request.Position.Z;
-        var box = Build.BoxBetween(new(x - 0.4, Math.Max(0, grid.Origin.Y), z - 0.4), new(x + 0.4, 1500, z + 0.4));
-        if (box.X < 0 || box.Z < 0 || box.X + box.SizeX > grid.CellsX || box.Z + box.SizeZ > grid.CellsZ ||
-            box.SizeY > 4096 || box.Count > 100000)
-            return MapActionResult.Refuse("The landing footprint is outside the supported terrain grid.");
-
+        var mode = _serverConfig.Value.LandingValidation;
         var until = Environment.TickCount64 + Math.Min(6000, (long)request.TimeLeft.TotalMilliseconds - 3500);
         bool Active() => current() && Environment.TickCount64 < until;
-        int reads = 0, rays = 0;
-        double? lastHeight = null;
-        bool tilesReady = false;
-        TerrainRayReply lastRay = default;
-        (bool Ready, double? Y) ReadFootprint()
-        {
-            reads++;
-            tilesReady = false;
-            if (!Capabilities.Is("kiln.build") || !Capabilities.Is("build.read") ||
-                !Build.IsLoaded(box) || !Build.TryRead(box, out var voxels)) return (false, null);
-            tilesReady = true;
-            lastHeight = LandingColumn.Surface(Array.ConvertAll(voxels, v => v.Raw), box.SizeX, box.SizeY, box.SizeZ,
-                Build.CornerOf(new(box.X, box.Y, box.Z)).Y, grid.CellSize);
-            return (true, lastHeight);
-        }
-        TerrainRayReply Confirm(TerrainRay ray)
-        {
-            rays++;
-            return lastRay = Cast(ray);
-        }
-        var landing = await LandingColumn.Resolve(x, z, Active, ReadFootprint, Confirm, async () => await Context.Scheduler.NextTick());
-        Context.Log.Info($"Landing id={nonce:N}, x={x:F2}, z={z:F2}, box={box}, reads={reads}, ready={tilesReady}, " +
-            $"height={lastHeight}, rays={rays}, lastRay={lastRay}, confirmed={landing}.");
-        if (landing is null || !Active() || !Teleport.Available)
-            return MapActionResult.Refuse("A loaded, level landing and matching ground rays could not be verified.");
-        return await MoveAndObserve(request.Player, TeleportMovement.Destination(landing.Value), nonce, current, uncertain);
-    }
+        var halfWidth = mode == LandingMode.Strict ? 0.4 : 0;
+        var box = Build.BoxBetween(new(x - halfWidth, Math.Max(0, grid.Origin.Y), z - halfWidth),
+            new(x + halfWidth, 1500, z + halfWidth));
+        bool Inside(CellBox area) => !area.IsEmpty && area.X >= 0 && area.Z >= 0 &&
+            area.End.X <= grid.CellsX && area.End.Z <= grid.CellsZ && area.SizeY <= 4096 && area.Count <= 100000;
+        if (!Inside(box)) return MapActionResult.Refuse("Landing outside supported terrain grid.");
 
+        ColumnReading Read(CellBox area, double clearance, double variation)
+        {
+            if (!Inside(area)) return new(null, "OutsideGrid");
+            if (!Build.IsLoaded(area) || !Build.TryRead(area, out var voxels)) return new(null, "WaitingForTiles", true);
+            return LandingColumn.Surface(Array.ConvertAll(voxels, v => v.Raw), area.SizeX, area.SizeY, area.SizeZ,
+                Build.CornerOf(area.Min).Y, grid.CellSize, clearance, variation);
+        }
+
+        ColumnReading ReadPatch(double y)
+        {
+            var radius = grid.CellSize * LandingColumn.RelaxedHalfWidthCells;
+            var step = 2 * grid.CellSize;
+            var patch = Build.BoxBetween(new(x - radius, y - step - grid.CellSize, z - radius),
+                new(x + radius, y + step + 2, z + radius));
+            return Read(patch, 2, step);
+        }
+
+        var top = box.End.Y;
+        ColumnReading ReadLanding() => mode == LandingMode.Strict ? Read(box, 2.5, 0.5) :
+            LandingColumn.ReadCenter(mode, box.Y, ref top,
+                (low, height) => Read(box with { Y = low, SizeY = height }, 0, 0), ReadPatch);
+
+        var landing = await LandingColumn.Resolve(mode, x, z, Active, ReadLanding, Cast,
+            async () => await Context.Scheduler.NextTick());
+        Context.Log.Info($"Landing id={nonce:N}, mode={mode}, x={x:F2}, z={z:F2}, reason={landing.Reason}, surface={landing.Point}.");
+        if (landing.Point is not { } surface)
+        {
+            if (!current()) return MapActionResult.Refuse("Landing request lost its session, permission or service.");
+            if (Environment.TickCount64 >= until)
+                return MapActionResult.Refuse($"Landing timed out ({landing.Reason}).");
+            return MapActionResult.Refuse($"Landing refused ({landing.Reason}).");
+        }
+        if (!Active() || !Teleport.Available) return MapActionResult.Refuse("Landing request expired or unavailable.");
+        return await MoveAndObserve(request.Player, TeleportMovement.Destination(surface), nonce, current, uncertain);
+    }
 
     private async Task<MapActionResult> MoveAndObserve(EntityId entity, TerrainPoint destination, Guid nonce, Func<bool> current, Action<bool> uncertain)
     {

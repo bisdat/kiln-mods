@@ -26,7 +26,7 @@ expected_files = {
 }
 expected_manifest = {
     "id": "embervale-teleport",
-    "version": "0.1.5",
+    "version": "0.1.6",
     "apiVersion": "0.2.38",
     "side": "both",
     "clients": "none",
