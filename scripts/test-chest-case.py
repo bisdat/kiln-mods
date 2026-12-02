@@ -67,22 +67,22 @@ def is_ascii_case_of(standard: str, fingerprint: int) -> bool:
 
 
 names = [
-    ("Tools", "tools"),
-    ("Tools", "TOOLS"),
-    ("Tools", "tOoLs"),
-    ("Animals", "aNiMaLs"),
-    ("Starter Blocks", "sTaRtEr bLoCkS"),
-    ("Stone Blocks", "STONE BLOCKS"),
-    ("Embervale Miniature Model", "eMbErVaLe MiNiAtUrE mOdEl"),
+    ("-Tools", "-tools"),
+    ("-Tools", "-TOOLS"),
+    ("-Tools", "-tOoLs"),
+    ("-Animals", "-aNiMaLs"),
+    ("-Starter Blocks", "-sTaRtEr bLoCkS"),
+    ("-Stone Blocks", "-STONE BLOCKS"),
+    ("-Embervale Miniature Model", "-eMbErVaLe MiNiAtUrE mOdEl"),
     ("Diver’s Endurance Flask", "diVer’s enDurance flaSk"),
-    ("Crafting A-C", "CRAFTING a-c"),
-    ("One-Handed Melee", "oNe-hAnDeD mElEe"),
-    ("Two-Handed Melee 2", "tWo-hAnDeD mElEe 2"),
-    ("Daggers", "dAgGeRs"),
-    ("Bows", "bOwS"),
-    ("Wands", "wAnDs"),
-    ("Staffs", "sTaFfS"),
-    ("Shields", "sHiElDs"),
+    ("-Crafting A-C", "-CRAFTING a-c"),
+    ("-One-Handed Melee", "-oNe-hAnDeD mElEe"),
+    ("-Two-Handed Melee 2", "-tWo-hAnDeD mElEe 2"),
+    ("-Daggers", "-dAgGeRs"),
+    ("-Bows", "-bOwS"),
+    ("-Wands", "-wAnDs"),
+    ("-Staffs", "-sTaFfS"),
+    ("-Shields", "-sHiElDs"),
 ]
 for canonical, variant in names:
     assert fnv(canonical) & 31 == fnv(variant) & 31

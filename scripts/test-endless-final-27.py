@@ -73,7 +73,7 @@ for fix in audit["mappings"]:
             assert item_id in original_candidates, (key, item_id)
     # Already available physical variants were not duplicated in the group.
     group_ids = [
-        id_ for value in catalogue["groups"][key[0]]
+        id_ for value in catalogue["groups"]["-" + key[0]]
         for id_ in ([value] if isinstance(value, int) else value.get("variants", []))
     ]
     assert all(id_ in group_ids for id_ in fix["alreadyAvailable"])
@@ -84,7 +84,7 @@ assert not any(isinstance(v, dict) and "unresolved" in v
                for entries in catalogue["groups"].values() for v in entries)
 
 by_group = {(x["group"], x["previousLabel"]): x for x in audit["mappings"]}
-backpacks = catalogue["groups"]["Backpacks"]
+backpacks = catalogue["groups"]["-Backpacks"]
 assert backpacks[1:4] == [3728213390, 3773368910, 996296787]
 for old_id in (4231879756, 4053516652, 3131144042):
     assert old_id not in backpacks

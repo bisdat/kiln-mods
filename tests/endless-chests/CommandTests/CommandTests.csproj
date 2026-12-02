@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../EndlessChests/ChestCommand.cs" Link="ChestCommand.cs" />
+    <Reference Include="$(KilnApiDir)/lib/net10.0/Kiln.Api.dll" />
+    <Reference Include="$(KilnApiDir)/kiln/lib/*.dll" />
+  </ItemGroup>
+</Project>

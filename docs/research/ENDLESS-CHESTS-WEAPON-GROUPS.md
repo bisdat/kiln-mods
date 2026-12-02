@@ -27,25 +27,27 @@ The 489 typed weapon IDs are all distinct and belong to exactly one of these cla
 
 When multiple tier variants have identical human-readable display names, **keep their different numeric IDs**. This includes the crafted `Craft_Weapon_...` and found `Weapon_...` families. No display-name fallback is added.
 
-## New named chest selections
+## Named chest selections
+
+Selections below use the v0.6.6 catalogue prefix.
 
 | Group name | Item IDs | Notes |
 |---|---:|---|
-| `One-Handed Melee` | 51 | First tier-ordered tranche |
-| `One-Handed Melee 2` | 51 | Second tranche |
-| `One-Handed Melee 3` | 51 | Third tranche |
-| `Two-Handed Melee` | 54 | First tranche |
-| `Two-Handed Melee 2` | 53 | Second tranche |
-| `Daggers` | 60 | Dual blades are 2H in the game registry |
-| `Bows` | 62 | Normal and crafted bows |
-| `Wands` | 58 | 1H magical weapons |
-| `Staffs` | 49 | 2H magical weapons |
-| `Shields` | 58 | Equipable shields (normal, crafted and loot forms) |
+| `-One-Handed Melee` | 51 | First tier-ordered tranche |
+| `-One-Handed Melee 2` | 51 | Second tranche |
+| `-One-Handed Melee 3` | 51 | Third tranche |
+| `-Two-Handed Melee` | 54 | First tranche |
+| `-Two-Handed Melee 2` | 53 | Second tranche |
+| `-Daggers` | 60 | Dual blades are 2H in the game registry |
+| `-Bows` | 62 | Normal and crafted bows |
+| `-Wands` | 58 | 1H magical weapons |
+| `-Staffs` | 49 | 2H magical weapons |
+| `-Shields` | 58 | Equipable shields (normal, crafted and loot forms) |
 | **Total** | **547** | Ten new groups; none overlaps another |
 
 Items within a class are ordered by ascending internal tier (`T0` to `T7`, placing each `Tn-TX` just after `Tn`, then `TX`), then exact internal debug name and ID. Classes too large for a chest are partitioned into near-equal, contiguous groups: one-handed melee into 3 × 51, two-handed melee into 54 + 53. Neither arbitrary selection nor display-name lookup is used.
 
-**Capacity matters:** a 72-slot Magic Chest can hold each new complete group, including `Shields` (58). A 24/32/40/56-slot chest cannot hold 49–62 unique items; the existing `ItemCatalogue.Resolve` uses `Math.Min(inventory.GenericSlots,72)` and only fills the first eligible items in the ordered list. Use separate **72-slot** chests per group for a complete catalogue, or smaller chests to hold partial selections. Each numbered group requires a separate chest to cover every item in that class.
+**Capacity matters:** a 72-slot Magic Chest can hold each new complete group, including `-Shields` (58). A 24/32/40/56-slot chest cannot hold 49–62 unique items; the existing `ItemCatalogue.Resolve` uses `Math.Min(inventory.GenericSlots,72)` and only fills the first eligible items in the ordered list. Use separate **72-slot** chests per group for a complete catalogue, or smaller chests to hold partial selections. Each numbered group requires a separate chest to cover every item in that class.
 
 ## Catalogue invariants
 
@@ -66,10 +68,10 @@ Items within a class are ordered by ascending internal tier (`T0` to `T7`, placi
 
 Back up the world and use disposable **72-slot Magic Chests** to check:
 
-- Rename to `One-Handed Melee`, `One-Handed Melee 2` and `One-Handed Melee 3`; confirm swords/axes/maces appear and that each chest contains different identities.
-- Rename to `Two-Handed Melee` and `Two-Handed Melee 2`; confirm greatswords/greataxes/hammers appear, not bows/daggers/staffs.
-- `Daggers` contains dual daggers, `Bows` contains bows, `Wands` wands, `Staffs` staffs, and `Shields` contains 58 equipable shields (not decorative props or spells). Expect multiple tiers with repeated *display names* but distinct item IDs.
-- `echest groups melee` and `echest groups wands` should list these groups. `echest bind Staffs` should work for an empty chest.
-- Check the accepted `Crafting G-O` Mycelium, Indigo, Basalt and `Fishing Bait` with Grasshopper/Scarab still work. Check known rename → clear/refill, unknown rename → preserve, `Empty` → destructive clear, on disposable chests.
+- Rename to `-One-Handed Melee`, `-One-Handed Melee 2` and `-One-Handed Melee 3`; confirm swords/axes/maces appear and that each chest contains different identities.
+- Rename to `-Two-Handed Melee` and `-Two-Handed Melee 2`; confirm greatswords/greataxes/hammers appear, not bows/daggers/staffs.
+- `-Daggers` contains dual daggers, `-Bows` contains bows, `-Wands` wands, `-Staffs` staffs, and `-Shields` contains 58 equipable shields (not decorative props or spells). Expect multiple tiers with repeated *display names* but distinct item IDs.
+- `echest groups melee` and `echest groups wands` should list these groups. `echest bind -Staffs` should work for an empty chest.
+- Check the accepted `-Crafting G-O` Mycelium, Indigo, Basalt and `-Fishing Bait` with Grasshopper/Scarab still work. Check known rename → clear/refill, unknown rename → preserve, `Empty` → destructive clear, on disposable chests.
 
 Static SDK validity and successful packaging do **not** by themselves confirm that every weapon ID is permitted by `Items.Give` in-game. Any denied or unsupported IDs should be diagnosed by item ID from the existing per-item warning, rather than silently removed. Wait for owner in-game acceptance before merging or tagging.

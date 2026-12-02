@@ -1,5 +1,7 @@
 # Endless Chests catalogue identity reconciliation — 0.5.1
 
+Group labels in this historical audit use the spelling at the time of reconciliation. For current commands and settings, see the [v0.6.6 group rename](../../EndlessChests/README.md#breaking-group-rename-in-v066).
+
 Source: canonical `EndlessChests/defaults/catalogue.json` vs pinned Kiln SDK registry (`frostdev-ops/kiln`, commit `eba9a5e1e0e0044a9146fdd53021a751e2957030`). Audit provenance: [`scripts/data/endless-chests-identity-audit-0.5.1.json`](../../scripts/data/endless-chests-identity-audit-0.5.1.json).
 
 The original 195 named groups and all 3,464 ordered positions are preserved. Previous v0.5.0 catalogue: **3,337 resolved, 127 unresolved**. After repair: **3,437 resolved (2,908 distinct game IDs), 27 unresolved**. No runtime code change or automatic ambiguous-name substitution was required.

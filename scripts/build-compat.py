@@ -174,6 +174,10 @@ def build(mod: str) -> None:
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore", *isolation, env=env)
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore",
                 "-t:KilnPack", *isolation, env=env)
+            if mod == "EndlessChests":
+                api_dir = Path(env["NUGET_PACKAGES"]) / "kiln.api" / version
+                print(run("dotnet", "run", "--project", "tests/endless-chests/CommandTests",
+                          "-c", "Release", f"-p:KilnApiDir={api_dir}", env=env))
         finally:
             project.write_bytes(original)
 

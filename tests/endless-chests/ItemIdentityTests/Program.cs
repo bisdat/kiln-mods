@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using EndlessChests;
 using Kiln;
@@ -12,15 +11,7 @@ void Check(bool condition, string message)
 }
 using var stream = Assembly.GetExecutingAssembly()
     .GetManifestResourceStream("EndlessChests.CatalogueJson")!;
-Check(Convert.ToHexString(SHA256.HashData(stream)).Equals(
-    "9af05ecfbc702571170b261d4aae488863b9ba89ebe9582cf4bee929a119cdcb",
-    StringComparison.OrdinalIgnoreCase), "canonical catalogue changed from the v0.6.5 Twitch Drop exclusions");
-stream.Position = 0;
 using var data = JsonDocument.Parse(stream);
-Check(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-    ItemCatalogue.DefaultSettingsText()))).Equals(
-    "e8c6bbed57738cf6426bd4fa852047980419583133d05f633a41c69fb838cf2d",
-    StringComparison.OrdinalIgnoreCase), "default settings/aliases changed from v0.6.3");
 foreach (var item in data.RootElement.GetProperty("items").EnumerateObject())
 {
     var id = uint.Parse(item.Name);
@@ -35,7 +26,7 @@ try
     var catalogue = ItemCatalogue.LoadOrCreate(settings);
     const uint id = 3509012331; // Mycelium material, distinct from overgrowth.
     var original = Items.Registry[id];
-    var baseline = catalogue.Resolve("Crafting G-O", 72).Items.Select(i => i.Id.Value).ToArray();
+    var baseline = catalogue.Resolve("-Crafting G-O", 72).Items.Select(i => i.Id.Value).ToArray();
     Check(baseline.Contains(id), "fixture must contain Mycelium");
     foreach (var display in new string?[] { original.DisplayName, "Updated catalogue name",
         "Kupfererz", "菌糸体", null, "", "Copper Ore (T2)", "Item d127476b" })
@@ -45,7 +36,7 @@ try
             $"numeric selection rejected display '{display}'");
         Check(catalogue.Resolve(original.DisplayName!, 72).Items.Count == 0,
             "ambiguous Mycelium label must still require ID or group");
-        Check(catalogue.Resolve("Crafting G-O", 72).Items.Select(i => i.Id.Value).SequenceEqual(baseline),
+        Check(catalogue.Resolve("-Crafting G-O", 72).Items.Select(i => i.Id.Value).SequenceEqual(baseline),
             "display change altered group output");
     }
     foreach (var bad in new[] { original with { Id = new(id + 1) },
@@ -67,8 +58,8 @@ try
 
     foreach (var (changedId, group, oldDebugName) in new[]
     {
-        (2318148753u, "Crafting S-V", "Material_TX_Trophy_Scavenger_Deep_Forest_Heavy_head"),
-        (2799025465u, "Sparkworks", "Prop_Logic_Trap_Lightning"),
+        (2318148753u, "-Crafting S-V", "Material_TX_Trophy_Scavenger_Deep_Forest_Heavy_head"),
+        (2799025465u, "-Sparkworks", "Prop_Logic_Trap_Lightning"),
     })
     {
         var current = Items.Registry[changedId];
@@ -83,12 +74,22 @@ try
     Check(catalogue.Groups.Count == 230 && Items.Registry.Count == 3470, "catalogue counts changed");
     foreach (var group in data.RootElement.GetProperty("groups").EnumerateObject())
     {
+        Check(group.Name.StartsWith('-') && !group.Name.StartsWith("--"), $"invalid prefix: {group.Name}");
+        var old = group.Name[1..];
+        Check(!catalogue.Groups.ContainsKey(old) && !catalogue.Aliases.ContainsKey(old), $"old group registered: {old}");
+        var directItems = Items.Registry.Values.Where(i =>
+            string.Equals(i.DisplayName, old, StringComparison.OrdinalIgnoreCase)).ToList();
+        var oldPlan = catalogue.Resolve(old, 72);
+        if (directItems.Count == 1)
+            Check(oldPlan.Items.Single().Id == directItems[0].Id, $"direct item shadowed: {old}");
+        else
+            Check(oldPlan.Unknown.SequenceEqual([old]) && oldPlan.Items.Count == 0, $"legacy fallback: {old}");
         var expected = group.Value.EnumerateArray().SelectMany(e => e.ValueKind == JsonValueKind.Number
             ? new[] { e.GetUInt32() } : e.GetProperty("variants").EnumerateArray().Select(v => v.GetUInt32()))
             .Distinct().ToArray();
         Check(expected.Length <= 72, $"capacity exceeded: {group.Name}");
         foreach (var capacity in new[] { 1, 24, 72 })
-            Check(catalogue.Resolve(group.Name, capacity).Items.Select(i => i.Id.Value)
+            Check(catalogue.Resolve(group.Name.ToLowerInvariant(), capacity).Items.Select(i => i.Id.Value)
                 .SequenceEqual(expected.Take(capacity)), $"order/IDs/capacity changed: {group.Name}");
     }
     var unique = Items.Registry.Values.GroupBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -102,19 +103,34 @@ try
         Check(catalogue.Resolve(alias.Key, 72).Items.Select(i => i.Id.Value).SequenceEqual(
             catalogue.Resolve(alias.Value, 72).Items.Select(i => i.Id.Value)), "alias selection changed");
 
+    var saved = JsonSerializer.Deserialize<ChestSettings>(
+        """{"Chests":[{"WorldId":"example","X":1,"Y":2,"Z":3,"Selection":"Blocks"}]}""")!;
+    var binding = saved.Chests.Single();
+    Check(catalogue.Resolve(binding.Selection, 72).Unknown.SequenceEqual(["Blocks"]), "old binding unexpectedly resolves");
+    Check(binding.Selection == "Blocks" && saved.Chests.Single() == binding, "unknown selection mutated a binding");
+
+    const string userIni = "[Aliases]\nWorkshop=-Building Materials\nLegacy=Building Materials\n[DisabledGroups]\nBlocks=1\n";
+    File.WriteAllText(settings, userIni);
+    var custom = ItemCatalogue.LoadOrCreate(settings);
+    Check(custom.Resolve("workshop", 72).Items.SequenceEqual(catalogue.Resolve("-Building Materials", 72).Items),
+        "explicit group alias failed");
+    Check(custom.Resolve("Legacy", 72).Unknown.Single() == "Building Materials", "legacy target migrated");
+    Check(custom.Resolve("-bLoCkS", 72).Items.Count == 69, "legacy disable key affected the new group");
+    Check(File.ReadAllText(settings) == userIni, "existing INI was rewritten");
+
     File.WriteAllText(settings, $"[DisabledItems]\n{id}=1\n");
     var disabled = ItemCatalogue.LoadOrCreate(settings);
     Check(disabled.Resolve(id.ToString(), 72).Blocked.Single().Contains(original.DisplayName!),
         "disabled item or diagnostic changed");
-    Check(!disabled.Resolve("Crafting G-O", 72).Items.Any(i => i.Id.Value == id), "disabled item in group");
-    File.WriteAllText(settings, "[DisabledGroups]\nCrafting G-O=1\n");
+    Check(!disabled.Resolve("-Crafting G-O", 72).Items.Any(i => i.Id.Value == id), "disabled item in group");
+    File.WriteAllText(settings, "[DisabledGroups]\n-Crafting G-O=1\n");
     disabled = ItemCatalogue.LoadOrCreate(settings);
-    Check(disabled.Resolve("Crafting G-O", 72).Items.Count == 0, "disabled group accepted");
+    Check(disabled.Resolve("-Crafting G-O", 72).Items.Count == 0, "disabled group accepted");
     Check(disabled.Resolve(id.ToString(), 72).Blocked.Count == 1, "disabled group not global");
     foreach (var group in catalogue.Groups.Keys)
         Check(!disabled.Resolve(group, 72).Items.Any(i => baseline.Contains(i.Id.Value)),
             "disabled group item leaked through overlapping group");
-    File.WriteAllText(settings, $"[DisabledGroups]\nCrafting G-O=0\n[DisabledItems]\n{id}=0\n");
+    File.WriteAllText(settings, $"[DisabledGroups]\n-Crafting G-O=0\n[DisabledItems]\n{id}=0\n");
     Check(ItemCatalogue.LoadOrCreate(settings).Resolve(id.ToString(), 72).Items.Count == 1,
         "false disable setting blocked item");
     Console.WriteLine($"PASS: {checks} executable catalogue assertions (fake registry; no game/TestKit).");

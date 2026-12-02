@@ -48,11 +48,14 @@ internal sealed class ItemCatalogue
     public static string DefaultSettingsText() =>
         EmbeddedText("EndlessChests.DefaultSettingsIni");
 
+    public static ItemCatalogue LoadEmbedded() =>
+        ParseCatalogue(EmbeddedText("EndlessChests.CatalogueJson"));
+
     public static ItemCatalogue LoadOrCreate(string settingsPath)
     {
         // The packaged JSON is authoritative, including on upgrades. Never
         // load an old [Groups] section from an existing settings-only INI.
-        var catalogue = ParseCatalogue(EmbeddedText("EndlessChests.CatalogueJson"));
+        var catalogue = LoadEmbedded();
         if (!File.Exists(settingsPath))
             File.WriteAllText(settingsPath, DefaultSettingsText());
         catalogue.ParseSettings(File.ReadAllText(settingsPath));
@@ -83,7 +86,8 @@ internal sealed class ItemCatalogue
         }
         foreach (var property in root.GetProperty("groups").EnumerateObject())
         {
-            if (string.IsNullOrWhiteSpace(property.Name) ||
+            if (!property.Name.StartsWith('-') || property.Name.StartsWith("--", StringComparison.Ordinal) ||
+                string.IsNullOrWhiteSpace(property.Name[1..]) ||
                 property.Value.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException($"Invalid catalogue group '{property.Name}'");
             var entries = new List<GroupEntry>();

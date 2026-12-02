@@ -46,9 +46,9 @@ public sealed class EndlessChestsMod : Mod
         _settingsFile = Path.Combine(Context.DataDirectory, "chests.json");
         _catalogFile = Path.Combine(Context.DataDirectory, "endless-chests.ini");
         LoadSettings();
-        _command = Commands.Register("echest", HandleCommand, CommandPermission.Admin,
-            usage: "<bind|name|empty|unbind|status|list|groups|nameprobe|refill|reload> [selection]",
-            description: "Bind a nearby chest to a canonical group, item name or numeric item ID.");
+        // Completion uses the immutable embedded names even if user settings need repair.
+        var groups = _catalog.Groups.Count > 0 ? _catalog.Groups : ItemCatalogue.LoadEmbedded().Groups;
+        _command = ChestCommand.Register(groups.Keys, HandleCommand);
         Context.Tick.Pre += Tick;
         Log.Warn("Endless Chests: CLEAR ON RENAME and automatic Empty are enabled by default. Chest contents are permanently deleted on game-UI renames.");
     }

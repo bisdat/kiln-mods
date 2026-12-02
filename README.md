@@ -16,9 +16,11 @@ Build with `bash scripts/build.sh` (requires git, .NET 10 and internet access), 
 
 See the mod README for limitations, installation, SDK pin and testing instructions.
 
-## Endless Chests (Kiln) — consolidated groups v0.6.3
+## Endless Chests (Kiln) — catalogue group names v0.6.6
 
 [User guide](EndlessChests/README.md) | [Canonical JSON item catalogue](EndlessChests/defaults/catalogue.json) | [Settings-only INI](EndlessChests/defaults/endless-chests.defaults.ini) | [Releases](https://github.com/bisdat/kiln-mods/releases) | [CI](.github/workflows/endless-chests.yml)
+
+**Breaking change in v0.6.6.** All 230 group names now start with a hyphen, such as `-Blocks`. Update group chest names, manual bindings, alias targets and disabled group keys yourself. See the [upgrade instructions](EndlessChests/README.md#breaking-group-rename-in-v066).
 
 An independent Kiln-native Magic Chest refill mod. **v0.6.0** adds **ten dedicated weapon/shield groups** (one-handed melee ×3, two-handed melee ×2, daggers, bows, wands, staffs, shields), covering **489 weapon IDs plus 58 equipable shield IDs**. **v0.6.1** adds Blocks and Blocks 2; **v0.6.2** adds 24 consolidated groups, each fitting a 72-slot Magic Chest. **v0.6.3** removes the 13 roof blocks from the combined Blocks group and retires Blocks 2, leaving 69 Blocks and 70 Building Materials with no overlap. **v0.6.5** refreshes the catalogue for Kiln dev.32.8 and later and excludes eleven entitlement-locked decorations. It has **230 groups, 5,221 logical positions, 3,470 verified game item IDs and zero unresolved positions**. See the [complete group list and slot counts](EndlessChests/README.md#consolidated-groups-v062). All 195 original groups and the accepted v0.5.2 Mycelium, Indigo, Basalt, Fishing Bait and identity fixes are preserved. [Weapon classification and exact group names](docs/research/ENDLESS-CHESTS-WEAPON-GROUPS.md). A 72-slot Magic Chest is recommended for complete weapon groups; group selections are truncated to available inventory slots on smaller chests. In-game acceptance is tracked under [issue #45](https://github.com/bisdat/kiln-mods/issues/45).
 

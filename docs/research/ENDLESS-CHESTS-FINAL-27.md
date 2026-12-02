@@ -1,5 +1,7 @@
 # Endless Chests — final 27 catalogue identities (0.5.2)
 
+Group labels in this historical audit use the spelling at the time of reconciliation. For current commands and settings, see the [v0.6.6 group rename](../../EndlessChests/README.md#breaking-group-rename-in-v066).
+
 The preceding [0.5.1 reconciliation](ENDLESS-CHESTS-CATALOGUE-RECONCILIATION.md) left 27 original group positions unresolved; this phase resolves **all 27** without changing 195 group names or 3,464 original membership positions.
 
 **Sources:** the pinned Kiln item registry at `frostdev-ops/kiln@eba9a5e1e0e0044a9146fdd53021a751e2957030`, verified identical (all 4,262 records) to the official released Kiln `v0.2.0-dev.28` commit `2301cc5fd3138aa91119e8bc0f082569218315cd`; full provenance in [`scripts/data/endless-chests-identity-audit-0.5.2.json`](../../scripts/data/endless-chests-identity-audit-0.5.2.json).

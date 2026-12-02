@@ -1,6 +1,18 @@
-# Endless Chests (Kiln) — v0.6.5
+# Endless Chests (Kiln) — v0.6.6
 
 An independent C# implementation through the Kiln SDK, retaining the original Endless Chests group defaults (attributed to HipShot808) and adding dedicated weapon groups. It does **not** load or redistribute the Windows ShroudForge DLL or use undocumented native memory offsets.
+
+## Breaking group rename in v0.6.6
+
+Use one ASCII hyphen at the start of every catalogue group name. For example, use `echest bind -Blocks`, `echest bind -Building Materials` or rename a group chest to `-Seedlings 1`. Capitalisation is optional. Use `echest groups` to discover the names, or start typing `/echest bind -` in a Kiln command interface with completion.
+
+**Before enabling v0.6.6**, back up the world and mod settings. Manually update each group reference:
+
+- In `endless-chests.ini`, keep your alias names and change group targets (for example, `Workshop = -Building Materials`). Change enabled exclusions such as `Blocks=1` to `-Blocks=1` in `[DisabledGroups]` so their items continue to be excluded.
+- In `chests.json`, update each manual binding’s `Selection` value that names a group. Preserve its world and coordinates. An old selection stays in the file and follows normal name resolution.
+- For automatic group chests, update the custom name yourself. An observed rename to a recognised group can **clear the inventory** before refilling. Move valuables first.
+
+There is no migration or compatibility alias. The old spellings cannot select groups. Two old spellings also identify individual items: `Daggers` (3974938802) and `Embervale Miniature Model` (467801292). An unchanged binding or chest name using either spelling selects that **one item**. Use `-Daggers` or `-Embervale Miniature Model` for the group. Item names, numeric selections, explicit alias keys and the special name `Empty` keep their existing meaning. All 230 groups retain their v0.6.5 contents and order.
 
 **v0.6.0 — dedicated weapon groups ([issue #45](https://github.com/bisdat/kiln-mods/issues/45)):** Adds **489 verified weapon IDs and 58 equipable shields** across **10 new chest-sized groups**, covering one-handed melee, two-handed melee, daggers, bows, wands, staffs and shields. All 195 existing groups, 3,464 original positions and 2,934 pre-existing item identities are retained. Total: **205 groups, 4,011 entries and 3,481 distinct item IDs**, with zero unresolved entries. Weapon identities come from the Kiln SDK's internal class/debug names, not ambiguous display names. Older tier variants and craft/loot entries remain individually identifiable. The mod's runtime and settings INI are unchanged; only the embedded canonical JSON, version and tests change.
 
@@ -34,38 +46,42 @@ Runtime display names no longer participate in identity verification. Kiln dev.3
 
 ### Block consolidation correction (v0.6.3)
 
+The names in this release note are historical. Use `-Blocks` and `-Building Materials` in v0.6.6.
+
 `Blocks` now contains 69 distinct non-roof block types from the 15 original block groups. All 13 roof block types remain in `Roof Materials` and `Building Materials` (70 items). `Blocks 2` is removed. Both combined groups fit separately in a 72-slot Magic Chest, with no overlapping IDs. All other groups and item definitions are unchanged. Existing chests retain their contents on initial observation; to clear and refill an existing `Blocks` chest, use the normal rename workflow on a disposable or backed-up chest. An old `Blocks 2` name is no longer recognised; remove any obsolete manual binding if applicable.
 
 ### Consolidated groups (v0.6.2)
+
+The table uses current v0.6.6 group names.
 
 All 24 groups below fit into a 72-slot Magic Chest. Each is an ordered union of existing groups, deduplicated by numeric item ID with variants expanded. All 207 previous groups and all 3,481 item identities remain unchanged. Rename a chest to the new group name; no INI changes are required.
 
 | Group | Source groups | Slots |
 |---|---|---:|
-| Seedlings | Seedlings 1, Seedlings 2 | 63 |
-| Fences | Fences 1, Fences 2 | 66 |
-| Flower Pots | Flower Pots 1, Flower Pots 2 | 71 |
-| Illumination | Illumination 1, Illumination 2 | 60 |
-| Secret Doors | Secret Doors 1, Secret Doors 2 | 29 |
-| Wall Decorations | Wall Decorations 1, Wall Decorations 2 | 67 |
-| Animal Husbandry | Animal Bait, Animal Food, Animal Housing, Animals, Baby Animals, Pets | 55 |
-| Chests | Magic Chests, Storage Chests, Special Chests | 11 |
-| Stations | Cooking Stations, Crafting Stations, Farming Stations, More Stations, Processing Stations, Production Places | 41 |
-| Fishing | Fishing Rods, Fishing Bait, Raw Fish, Fish | 57 |
-| Medical Supplies | Health Potions, Mana Potions, Other Potions, Antidotes, Shroud Flasks, Bandages, Potions | 41 |
-| Plants | Fruits, Vegetables, Herbs, Grains, Mushrooms, Night Plants | 68 |
-| Building Materials | Soil and Dirt, Terrain Materials, Roof Materials, Rubble Materials, Overgrowth Materials | 70 |
-| All Tools | Tools, Tools & Components, Rakes | 40 |
-| Travel Equipment | Gliders, Grappling Hooks, Traversal | 11 |
-| Utilities | Water & Power, Water Utilities, World Utilities | 26 |
-| All Doors | Doors, Secret Doors 1, Secret Doors 2 | 65 |
-| Wall Furnishings | Banners, Wall Tapestry, Paintings, Mirrors & Signs, Alchemist Wall Hanging | 40 |
-| Storage Furniture | Cupboards, Shelves, Display Showcases, Dividers | 57 |
-| Food Ingredients | Cooking Ingredients, Uncooked Foods, Meats, Egg Foods | 60 |
-| Pyrotechnics | Fireworks, Sparkworks | 27 |
-| Collectibles | Artifacts, Fossils, Treasure Maps, Keys | 36 |
-| Music | Songs, Instruments | 30 |
-| Levelled Spells | Spells Level 1, Spells Level 2, Spells Level 3, Spells Level 4, Spells Level 5, Spells Level 6, Spells Level 7, Spells Level 8 | 61 |
+| -Seedlings | -Seedlings 1, -Seedlings 2 | 63 |
+| -Fences | -Fences 1, -Fences 2 | 66 |
+| -Flower Pots | -Flower Pots 1, -Flower Pots 2 | 71 |
+| -Illumination | -Illumination 1, -Illumination 2 | 60 |
+| -Secret Doors | -Secret Doors 1, -Secret Doors 2 | 29 |
+| -Wall Decorations | -Wall Decorations 1, -Wall Decorations 2 | 67 |
+| -Animal Husbandry | -Animal Bait, -Animal Food, -Animal Housing, -Animals, -Baby Animals, -Pets | 55 |
+| -Chests | -Magic Chests, -Storage Chests, -Special Chests | 11 |
+| -Stations | -Cooking Stations, -Crafting Stations, -Farming Stations, -More Stations, -Processing Stations, -Production Places | 41 |
+| -Fishing | -Fishing Rods, -Fishing Bait, -Raw Fish, -Fish | 57 |
+| -Medical Supplies | -Health Potions, -Mana Potions, -Other Potions, -Antidotes, -Shroud Flasks, -Bandages, -Potions | 41 |
+| -Plants | -Fruits, -Vegetables, -Herbs, -Grains, -Mushrooms, -Night Plants | 68 |
+| -Building Materials | -Soil and Dirt, -Terrain Materials, -Roof Materials, -Rubble Materials, -Overgrowth Materials | 70 |
+| -All Tools | -Tools, -Tools & Components, -Rakes | 40 |
+| -Travel Equipment | -Gliders, -Grappling Hooks, -Traversal | 11 |
+| -Utilities | -Water & Power, -Water Utilities, -World Utilities | 26 |
+| -All Doors | -Doors, -Secret Doors 1, -Secret Doors 2 | 65 |
+| -Wall Furnishings | -Banners, -Wall Tapestry, -Paintings, -Mirrors & Signs, -Alchemist Wall Hanging | 40 |
+| -Storage Furniture | -Cupboards, -Shelves, -Display Showcases, -Dividers | 57 |
+| -Food Ingredients | -Cooking Ingredients, -Uncooked Foods, -Meats, -Egg Foods | 60 |
+| -Pyrotechnics | -Fireworks, -Sparkworks | 27 |
+| -Collectibles | -Artifacts, -Fossils, -Treasure Maps, -Keys | 36 |
+| -Music | -Songs, -Instruments | 30 |
+| -Levelled Spells | -Spells Level 1, -Spells Level 2, -Spells Level 3, -Spells Level 4, -Spells Level 5, -Spells Level 6, -Spells Level 7, -Spells Level 8 | 61 |
 
 At v0.6.2 the catalogue contained 231 groups and 5,255 logical entries. CI checks the exact ordered union, slot capacity and preservation of all prior groups.
 
@@ -77,19 +93,19 @@ At v0.6.1, `Blocks` contained all 82 distinct item IDs from the 15 existing bloc
 
 | Rename a Magic Chest to | Exact weapons | Description |
 |---|---:|---|
-| `One-Handed Melee` | 51 | Swords, axes and maces, first tier-sorted tranche |
-| `One-Handed Melee 2` | 51 | Next one-handed melee tranche |
-| `One-Handed Melee 3` | 51 | Remaining one-handed melee entries |
-| `Two-Handed Melee` | 54 | Greatswords, greataxes and hammers, first tranche |
-| `Two-Handed Melee 2` | 53 | Remaining two-handed melee entries |
-| `Daggers` | 60 | Dual daggers; the game identifies these as `2H` |
-| `Bows` | 62 | Standard and crafted bows |
-| `Wands` | 58 | One-handed magical wands |
-| `Staffs` | 49 | Two-handed magical staffs |
-| `Shields` | 58 | Equipable shields, including crafted and loot variants |
+| `-One-Handed Melee` | 51 | Swords, axes and maces, first tier-sorted tranche |
+| `-One-Handed Melee 2` | 51 | Next one-handed melee tranche |
+| `-One-Handed Melee 3` | 51 | Remaining one-handed melee entries |
+| `-Two-Handed Melee` | 54 | Greatswords, greataxes and hammers, first tranche |
+| `-Two-Handed Melee 2` | 53 | Remaining two-handed melee entries |
+| `-Daggers` | 60 | Dual daggers; the game identifies these as `2H` |
+| `-Bows` | 62 | Standard and crafted bows |
+| `-Wands` | 58 | One-handed magical wands |
+| `-Staffs` | 49 | Two-handed magical staffs |
+| `-Shields` | 58 | Equipable shields, including crafted and loot variants |
 | **Total** | **547** | Ten distinct named selections |
 
-Use a **72-slot Magic Chest** for a complete 49–62-item group, including `Shields` (58). A smaller chest has limited slots and receives only the first available entries from its ordered group; it cannot contain every weapon in these larger groups. Each numbered group is independent: `One-Handed Melee` does **not** include the later numbered tranches. Use separate chests for all parts. Rename matching and `echest bind <group>` work as with existing groups. When a game display name is shared by several weapon tiers, the explicit item IDs keep their identities separate.
+Use a **72-slot Magic Chest** for a complete 49–62-item group, including `-Shields` (58). A smaller chest has limited slots and receives only the first available entries from its ordered group; it cannot contain every weapon in these larger groups. Each numbered group is independent: `-One-Handed Melee` does **not** include the later numbered tranches. Use separate chests for all parts. Rename matching and `echest bind <group>` work as with existing groups. When a game display name is shared by several weapon tiers, the explicit item IDs keep their identities separate.
 
 The remaining 21 records in the broad SDK `Weapons` category are non-class weapons (such as throwables, torches, unarmed/test objects); they are deliberately not added to these six classes. Shields instead use 58 `Equipment` items with `Shield_T*` or `Craft_Shield_T*` identities; five shield decorations and two protective-barrier spells are excluded. Existing Throwables and Handheld Torches groups are untouched. [Classification and acceptance details](../docs/research/ENDLESS-CHESTS-WEAPON-GROUPS.md).
 
@@ -106,8 +122,8 @@ The remaining 21 records in the broad SDK `Weapons` category are non-class weapo
 Each JSON `groups` array refers directly to a decimal ID defined under `items`; IDs are validated against the game item's returned numeric ID, exact internal debug name and category **on every refill**. No `Items.Lookup(displayName)` fallback remains. For example:
 
 ```json
-"Crafting G-O": [/* ... */, 3509012331, /* ... */],
-"Overgrowth Materials": [/* ... */, 1353762644, /* ... */]
+"-Crafting G-O": [/* ... */, 3509012331, /* ... */],
+"-Overgrowth Materials": [/* ... */, 1353762644, /* ... */]
 ```
 
 This snippet illustrates the IDs, not a complete JSON file. Names such as `Mycelium`, `Indigo Plant` or `Mirage` can refer to more than one game identity. A chest named with a **unique** item display name still resolves automatically; ambiguous direct item names must use a group or numeric ID. You can also run `echest bind 3509012331` for a direct ID binding.
@@ -118,9 +134,9 @@ Schema-v2 group entries are authoritative numeric IDs or explicit `{"variants":[
 
 | Action using Enshrouded's in-game Rename interface | Behaviour |
 |---|---|
-| Rename `Tools` → `Starter Blocks` | **Clear the previous items**, then refill Starter Blocks |
-| Rename `Starter Blocks` → `Animals` | **Clear the previous items**, then refill Animals |
-| Rename to `tools`, `TOOLS`, `tOoLs`, or other capitalisation of a known group | Recognise the original group; **clear old contents** (if an actual rename was observed), then refill |
+| Rename `-Tools` → `-Starter Blocks` | **Clear the previous items**, then refill Starter Blocks |
+| Rename `-Starter Blocks` → `-Animals` | **Clear the previous items**, then refill Animals |
+| Rename to `-tools`, `-TOOLS`, `-tOoLs`, or other capitalisation of a known group | Recognise the original group; **clear old contents** (if an actual rename was observed), then refill |
 | Rename to `My Storage` or any **unrecognised** name | **Do not delete anything** and **stop automatic refilling**; items already inside stay |
 | Rename to `Empty`, `empty`, `EMPTY` or mixed-case variants | **Permanently clear automatically** at the next check and continue clearing anything put inside, with no confirmation |
 | Restart with an ordinary named chest | Preserve contents on initial observation, then resume normal refill |
@@ -134,7 +150,7 @@ Automatic processing runs on the next scan (every 4 seconds by default). Renames
 
 Enshrouded exposes only an **FNV-1a64 fingerprint** of each custom chest name through its 8-byte `CustomPlayerString` component. A fingerprint by itself cannot simply be lowercased. The mod therefore compares the hash against variations of every canonical group, alias and unique item label:
 
-- All **230 canonical group names** (including the original 195) and all **2 aliases** accept **any ASCII uppercase/lowercase mixture** (for example `sTaRtEr bLoCkS` or `animalS`), including multiword names. Any recognised rename triggers the normal clear-and-refill.
+- All **230 canonical group names** (including the original 195) and all **2 aliases** accept **any ASCII uppercase/lowercase mixture** (for example `-sTaRtEr bLoCkS` or `-animalS`), including multiword names. Any recognised rename triggers the normal clear-and-refill.
 - For unique individual item labels with **30 or fewer ASCII letters**, the same arbitrary mixed-case matching is supported. For longer labels, original spelling, all-lowercase, ALL-UPPERCASE and title-case variants are covered, but arbitrary mixed-case letters are not yet guaranteed.
 - Unicode characters, including non-ASCII letter case variations, may need an exact or common-case spelling. Spaces, punctuation and apostrophes are unchanged by case-insensitive matching. FNV name collisions are rejected when detected.
 - All **32 ASCII capitalisations of `Empty`** are recognised independently and remain destructive.
@@ -178,7 +194,7 @@ Gear level/rarity/perk upgrades and gem-level special items from ShroudForge are
 2. Use Kiln `0.2.0-dev.32.8` or later.
 3. From a successful [Endless Chests packaging run](https://github.com/bisdat/kiln-mods/actions/workflows/endless-chests.yml), download the `endless-chests-kiln-package` artifact, or use the [tagged GitHub Releases](https://github.com/bisdat/kiln-mods/releases) page for the individual ZIP and JSON catalogue and INI settings assets.
 4. Extract the Actions artifact (if downloaded) and import the versioned `endless-chests-kiln-*.zip` into Kiln's Library. Enable that version in the active profile and restart Enshrouded.
-5. Try **`TOOLS → starter blocks → My Storage → Empty`** on a throwaway chest. The unrecognised name must **not** delete the blocks; Empty **must** clear them without confirmation.
+5. Try **`-TOOLS → -starter blocks → My Storage → Empty`** on a throwaway chest. The unrecognised name must **not** delete the blocks; Empty **must** clear them without confirmation.
 
 ## Kiln console commands (optional)
 
@@ -189,7 +205,7 @@ In a locally hosted solo world, Kiln processes `kiln/control/console/*.cmd` afte
 | `echest nameprobe` | Read-only: report nearest chest's ECS name fingerprint, recognised canonical name and manual binding |
 | `echest status` | Show settings, service readiness and group/name-map counts |
 | `echest groups [search]` | Search canonical group labels |
-| `echest bind Tools` | Manually bind an **empty** nearby chest to Tools, until unbound or renamed in-game |
+| `echest bind -Tools` | Manually bind an **empty** nearby chest to -Tools, until unbound or renamed in-game |
 | `echest unbind` | Remove manual binding without deleting contents |
 | `echest empty` / `echest bind Empty` | **Legacy manual operation:** preview a clear without performing it |
 | `echest empty confirm` | Confirm the manual preview within 60 seconds |
@@ -212,7 +228,7 @@ cat kiln/control/console/probe.result.json
 
 The GitHub Actions workflow validates all 230 groups, 5,221 entry positions and 3,470 IDs against the pinned Kiln SDK. It checks the eleven Twitch Drop exclusions, ordinary variants, 100 v0.5.1 repairs, final 27 reconciliations and 11 explicit variant sets. The ten dedicated groups retain the accepted 489 weapons and 58 shields. Newly registered weapons and shields are outside those groups pending a catalogue review. CI also tests INI settings, case-insensitive names and game-name FNV fingerprints.
 
-The executable identity regression harness links the production catalogue resolver and name matcher with a small fake Kiln item registry (not Kiln TestKit or a game runtime). It covers changed/localised/null/empty/derived labels, identity rejection, canonical selection/order/capacity and disabled settings. The existing Python checks validate catalogue data and source contracts; they are not runtime gameplay tests.
+The compatibility build exercises command registration, dispatch and completion against the verified Kiln.Chat assembly. The executable identity regression harness links the production catalogue resolver and name matcher with a small fake Kiln item registry (not Kiln TestKit or a game runtime). It covers changed/localised/null/empty/derived labels, identity rejection, canonical selection/order/capacity and disabled settings. The existing Python checks validate catalogue data and source contracts; they are not runtime gameplay tests.
 
 ```bash
 dotnet run --project tests/endless-chests/ItemIdentityTests/ItemIdentityTests.csproj -c Release
@@ -224,4 +240,4 @@ Local Linux build:
 KILN_RELEASE_TAG=v0.2.0-dev.32.9 bash scripts/build-compat.sh EndlessChests
 ```
 
-The output is `bin/Release/endless-chests-kiln-0.6.5.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).
+The output is `bin/Release/endless-chests-kiln-0.6.6.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).

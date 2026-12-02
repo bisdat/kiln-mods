@@ -2,7 +2,7 @@
   <PropertyGroup>
     <KilnModId>endless-chests-kiln</KilnModId>
     <KilnModName>Endless Chests (Kiln)</KilnModName>
-    <Version>0.6.5</Version>
+    <Version>0.6.6</Version>
     <KilnApiVersion>0.2</KilnApiVersion>
     <Authors>bisdat</Authors>
     <Description>Persistent, safe chest refills through the Kiln SDK item transaction service.</Description>
