@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../EmbervaleTeleport/HoldCountdown.cs" Link="HoldCountdown.cs" />
     <Compile Include="../../EmbervaleTeleport/MapTarget.cs" Link="MapTarget.cs" />
+    <Compile Include="../../EmbervaleTeleport/EmbervaleTeleportConfig.cs" Link="EmbervaleTeleportConfig.cs" />
     <Compile Include="../../EmbervaleTeleport/LandingColumn.cs" Link="LandingColumn.cs" />
     <Compile Include="../../EmbervaleTeleport/TerrainSearch.cs" Link="TerrainSearch.cs" />
     <Compile Include="../../EmbervaleTeleport/Preflight.cs" Link="Preflight.cs" />

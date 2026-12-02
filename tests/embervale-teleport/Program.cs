@@ -385,36 +385,85 @@ Equal(TerrainSearchStatus.LoadRefused, (await Search(_ => Refusal("NotLoaded"), 
 // Two adjacent columns share a surface. Air may retain a terrain material.
 var footprint = Enumerable.Repeat((ushort)28, 20).ToArray();
 footprint[2] = footprint[3] = 0xff1c;
-double? Floor() => LandingColumn.Surface(footprint, 2, 10, 1, 760, 0.5);
-Equal<double?>(761, Floor(), "loaded full footprint");
+ColumnReading Patch(double clearance = 2.5, double variation = 0.5) =>
+    LandingColumn.Surface(footprint, 2, 10, 1, 760, 0.5, clearance, variation);
+Equal<double?>(761, Patch().Y, "loaded full footprint");
 footprint[9] = 0x0080;
-Equal<double?>(null, Floor(), "unpainted building overhead");
+Equal("BuildingMaterial", Patch().Reason, "unpainted building overhead");
 footprint[9] = 0xff1c;
-Equal<double?>(null, Floor(), "steep footprint");
+Equal("TerrainVariation", Patch().Reason, "steep footprint");
 footprint[9] = 0;
 footprint[3] = 0;
-Equal<double?>(null, Floor(), "unsupported edge");
+Equal("MissingSupport", Patch().Reason, "unsupported edge");
 footprint[3] = 0xff1c;
 var landingTick = 0;
 Task LandingTick() { landingTick++; return Task.CompletedTask; }
 TerrainRayReply FloorHit(TerrainRay r) => new(true, null, new(new(r.From.X, 761, r.From.Z), 2.5, 1, 0xff1c));
-var verified = await LandingColumn.Resolve(7905.2, 1591.6, () => landingTick < 70,
-    () => (landingTick > 50, Floor()), FloorHit, LandingTick);
-Equal<TerrainPoint?>(new(7905.2, 761, 1591.6), verified, "late tile readiness and matching short ray");
-Equal(52, landingTick, "independent confirmation on next tick");
+var config = new EmbervaleTeleportServerConfig();
+Equal(LandingMode.Relaxed, config.LandingValidation, "server config default");
+config.LandingValidation = (LandingMode)45;
+Equal(LandingMode.Relaxed, config.LandingValidation, "undefined mode falls back to Relaxed");
+foreach (var mode in Enum.GetValues<LandingMode>())
+{
+    config.LandingValidation = mode;
+    Equal(mode, config.LandingValidation, "valid server setting");
+    landingTick = 0;
+    Task<LandingResult> ResolveLanding(Func<ColumnReading> read, Func<TerrainRay, TerrainRayReply> cast,
+        double x = 7905.2, double z = 1591.6, int ticks = 70) =>
+        LandingColumn.Resolve(mode, x, z, () => landingTick < ticks, read, cast, LandingTick);
+    var verified = await ResolveLanding(() => landingTick > 50 ? Patch() : new(null, "WaitingForTiles", true), FloorHit);
+    Equal<TerrainPoint?>(new(7905.2, 761, 1591.6), verified.Point, "delayed residency");
+    Equal(mode == LandingMode.Strict ? 52 : 51, landingTick, "strict alone repeats the ray on a later tick");
+    landingTick = 0;
+    Equal("OccupiedRayOrigin", (await ResolveLanding(() => Patch(), r => new(true, null, new(r.From, 0, 1, 0xff1c)))).Reason,
+        "occupied ray origin fails closed");
+    Equal("WaitingForTiles", (await ResolveLanding(() => new(null, "WaitingForTiles", true),
+        _ => throw new Exception("unloaded ray"), ticks: 5)).Reason, "unloaded tile deadline");
+    landingTick = 0;
+    foreach (double y in new[] { double.NaN, double.PositiveInfinity, -1, 1501 })
+        Equal("InvalidElevation", (await ResolveLanding(() => new(y, "Measured"), FloorHit)).Reason, "invalid terrain elevation");
+    Equal("InvalidCoordinates", (await ResolveLanding(() => throw new Exception(), FloorHit, double.NaN)).Reason, "invalid X");
+    Equal("InvalidCoordinates", (await ResolveLanding(() => throw new Exception(), FloorHit, z: 12001)).Reason, "invalid Z");
+    Equal("MissingSupport", (await ResolveLanding(() => new(null, "MissingSupport"), FloorHit)).Reason, "no fallback Y");
+    Equal("InvalidRayHit", (await ResolveLanding(() => Patch(), r =>
+        new(true, null, new(new(r.From.X, double.NaN, r.From.Z), 2.5, 1, 0xff1c)))).Reason, "nonfinite ray");
+    Equal("RayGeometryMismatch", (await ResolveLanding(() => Patch(), r =>
+        new(true, null, new(new(r.From.X + 1, 761, r.From.Z), 2.5, 1, 0xff1c)))).Reason, "displaced ray");
+    var materialChange = await ResolveLanding(() => Patch(), r => new(true, null,
+        new(new(r.From.X, 761, r.From.Z), 2.5, (uint)landingTick, (ushort)landingTick)), ticks: 4);
+    Equal(mode == LandingMode.Strict ? "SuccessiveReadMismatch" : "Confirmed", materialChange.Reason, "ray identity");
+}
 landingTick = 0;
-Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick < 5, () => (true, Floor()),
-    r => new(true, null, new(r.From, 0, 1, 0xff1c)), LandingTick), "occupied ray origin fails closed");
-Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick < 5, () => (false, null),
-    _ => throw new Exception("unloaded ray"), LandingTick), "unloaded tile deadline");
+Equal<TerrainPoint?>(null, (await LandingColumn.Resolve(LandingMode.Strict, 1, 2, () => landingTick == 0, () => Patch(),
+    FloorHit, LandingTick)).Point, "session lost before confirmation");
 landingTick = 0;
-Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick == 0, () => (true, Floor()),
-    FloorHit, LandingTick), "session lost before confirmation");
-
-landingTick = 0;
-Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick < 4, () => (true, Floor()),
+Equal("SuccessiveReadMismatch", (await LandingColumn.Resolve(LandingMode.Strict, 1, 2, () => landingTick < 4, () => Patch(),
     r => { var y = landingTick % 2 == 0 ? 760.3 : 761;
            return new(true, null, new(new(r.From.X, y, r.From.Z), r.From.Y - y, 1, 0xff1c)); },
-    LandingTick), "unstable short ray below a stable voxel footprint");
+    LandingTick)).Reason, "unstable short ray below a stable voxel footprint");
 
+var partial = new ushort[] { 0x801c, 28, 28, 28, 28 };
+Equal("InsufficientClearance", LandingColumn.Surface(partial, 1, 5, 1, 760, 0.5, 2.5, 0.5).Reason,
+    "four air cells do not satisfy strict clearance");
+Equal<double?>(760 + 128 / 255.0 * 0.5, LandingColumn.Surface(partial, 1, 5, 1, 760, 0.5, 2, 1).Y,
+    "four clear cells and partial terrain fill satisfy relaxed clearance");
+foreach (var mode in new[] { LandingMode.Relaxed, LandingMode.Minimal })
+{
+    int top = 700;
+    ColumnReading Scan(ColumnReading band, Func<double, ColumnReading> patch) =>
+        LandingColumn.ReadCenter(mode, 0, ref top, (low, height) => band, patch);
+    ColumnReading UnexpectedPatch(double _) => throw new Exception("unexpected footprint read");
+    Equal(true, Scan(new(null, "WaitingForTiles", true), UnexpectedPatch).Retry, "wait for complete band");
+    Equal(700, top, "never skip unknown band");
+    Equal(true, Scan(new(null, "MissingSupport"), UnexpectedPatch).Retry, "advance past known air");
+    Equal(444, top, "bounded scan");
+    Equal(false, Scan(new(null, "BuildingMaterial"), UnexpectedPatch).Retry, "building blocks further descent");
+    footprint[7] = 0xff1c;
+    Equal("TerrainVariation", Patch().Reason, "two-cell slope exceeds strict tolerance");
+    Equal<double?>(761, Scan(new(761, "Measured"), _ => Patch(2, 1)).Y, "two-cell slope keeps measured center");
+    footprint[9] = 0xff1c;
+    Equal(mode == LandingMode.Minimal ? "Measured" : "TerrainVariation",
+        Scan(new(761, "Measured"), _ => Patch(2, 1)).Reason, "steeper adjacent terrain");
+    footprint[7] = footprint[9] = 0;
+}
 Console.WriteLine($"PASS: {passed} assertions (managed simulations, no native gameplay).");

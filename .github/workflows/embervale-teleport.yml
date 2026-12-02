@@ -38,15 +38,15 @@ jobs:
       - name: Build and package with the verified official SDK
         run: bash scripts/build.sh EmbervaleTeleport
       - name: Verify ZIP and manifest
-        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.5.zip
+        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.6.zip
       - name: Record package and provenance checksums
         working-directory: bin/Release
-        run: sha256sum embervale-teleport-0.1.5.zip kiln-sdk-provenance.json > SHA256SUMS
+        run: sha256sum embervale-teleport-0.1.6.zip kiln-sdk-provenance.json > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: embervale-teleport-0.1.5
+          name: embervale-teleport-0.1.6
           path: |
-            bin/Release/embervale-teleport-0.1.5.zip
+            bin/Release/embervale-teleport-0.1.6.zip
             bin/Release/kiln-sdk-provenance.json
             bin/Release/SHA256SUMS
           if-no-files-found: error
