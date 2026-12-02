@@ -38,6 +38,20 @@ our repository MIT licence.
 - Original author: bjck; project licence MIT.
 - ShroudLink's Gemforge proximity-loan design was reviewed as prior art for the rejected v0.1.x prototype. The production Gem Forge Magic Storage mod uses Kiln-native gem-source and payment APIs with no proximity-loan mechanism. No ShroudLink source code, binaries, framework or addon are copied into this repository.
 
+## Embervale Teleport and Kiln MapActionsSample
+
+- Original Embervale Teleport by **GreeneyeDS**. The upstream MIT notice reads
+  Copyright (c) 2026 Greeneye0. The world-map hold and cancellation behavior
+  informed the managed prototype. No original binaries are distributed.
+  [Original source and licence](https://github.com/Greeneye0/embervale-teleport-enshrouded)
+- The **Kiln MapActionsSample** informed map action registration and
+  host-side terrain resolution. Its MIT notice reads Copyright (c) 2026
+  Kiln contributors.
+  [Sample source](https://github.com/frostdev-ops/kiln/tree/v0.2.0-dev.32.6/mods/samples/MapActionsSample)
+
+The [mod's bundled notices](EmbervaleTeleport/THIRD_PARTY_LICENSES.txt)
+contain both complete MIT notices.
+
 ## Kiln and Enshrouded
 
 Kiln and Enshrouded, their APIs, game data and assets remain subject to

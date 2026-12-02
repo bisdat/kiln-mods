@@ -1,0 +1,420 @@
+using System.Numerics;
+using EmbervaleTeleport;
+
+var passed = 0;
+
+void Equal<T>(T expected, T actual, string name)
+{
+    if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        throw new InvalidOperationException($"{name}: expected {expected}, got {actual}");
+    passed++;
+}
+
+var hold = new HoldCountdown<string>();
+var pixel = new Vector2(400, 300);
+var otherPixel = new Vector2(450, 300);
+Equal<HoldCountdown<string>.Press?>(null, hold.RecordPress(0, 0, pixel), "press requires a client world");
+Equal(false, hold.Capture("click first", 1, 100, pixel, null), "Map.Clicked without preceding KeyInput");
+var press = hold.RecordPress(1, 100, pixel)!;
+Equal<int?>(null, hold.Progress(1, 110), "KeyInput alone does not start countdown");
+Equal(false, hold.Capture("early click", 1, 110, pixel, null), "unarmed press cannot consume Map.Clicked");
+hold.Arm(press);
+Equal(false, hold.Capture("wrong pixel", 1, 120, otherPixel, null), "click must be from this press");
+Equal(false, hold.Capture("old world", 2, 120, pixel, null), "click must be in the press world");
+Equal(true, hold.Capture("initial", 1, 130, pixel, null), "delayed Map.Clicked supplies initial target");
+Equal(false, hold.Capture("duplicate click", 1, 140, pixel, null), "duplicate cannot replace the target");
+hold.ObserveInput(true, true, 350);
+hold.ObserveInput(true, true, 600);
+Equal<int?>(50, hold.Progress(1, 600), "halfway HUD counts from physical press");
+hold.ObserveInput(true, true, 850);
+hold.ObserveInput(true, true, 1099);
+Equal<string?>(null, hold.Take(1, 1099), "999 ms is too early");
+Equal<string?>(null, hold.Take(1, 1100), "completion requires held input at the one-second mark");
+hold.ObserveInput(true, true, 1100);
+Equal("initial", hold.Take(1, 1100), "one second submits original Map.Clicked target");
+Equal<string?>(null, hold.Take(1, 1101), "one dispatch per hold");
+
+void ArmPress(long now) => hold.Arm(hold.RecordPress(1, now, pixel)!);
+void StartHold(long now)
+{
+    ArmPress(now);
+    Equal(true, hold.Capture("target", 1, now + 1, pixel, null), "confirm hold target");
+    hold.ObserveInput(true, true, now + 2);
+}
+
+ArmPress(2000);
+Equal(false, hold.Capture("late", 1, 2251, pixel, null), "late Map.Clicked cannot attach to stale press");
+Equal(true, hold.CancelIfInvalid(1, 2251, true), "press on unrelated UI with no Map.Clicked expires");
+Equal<int?>(null, hold.Progress(1, 2251), "unrelated UI press never shows a countdown");
+
+foreach (var (onGround, hasHeight, x, z, hasClip, inside, name) in new[]
+{
+    (true, false, 30d, 80d, false, false, "outside the unclipped world projection"),
+    (true, false, 30d, 80d, true, false, "outside actual map clip"),
+    (false, false, 30d, 80d, true, true, "Kiln marker"),
+    (true, true, 30d, 80d, true, true, "client height"),
+    (true, false, double.NaN, 80d, true, true, "nonfinite coordinate"),
+    (true, false, 30d, 12001d, true, true, "outside world bounds"),
+})
+{
+    ArmPress(3000);
+    var rejection = MapTarget.Rejection(onGround, hasHeight, x, z, hasClip, inside, true, true, false);
+    Equal(true, rejection is not null, name);
+    Equal(false, hold.Capture("rejected", 1, 3001, pixel, rejection), $"{name} cannot start a hold");
+    Equal(false, hold.Tracking, $"{name} consumes rejected candidate");
+}
+Equal<string?>(null, MapTarget.Rejection(true, false, 30, 80, true, true, true, false, false), "valid clipped surface target");
+var fallback = MapTarget.Rejection(true, false, 30, 80, false, true, true, true, false);
+Equal<string?>(null, fallback, "valid unclipped surface with fallback enabled");
+ArmPress(3100);
+Equal(true, hold.Capture("unclipped", 1, 3110, pixel, fallback), "unclipped map click starts countdown");
+for (var sample = 3200; sample <= 4100; sample += 100)
+    hold.ObserveInput(true, true, sample);
+Equal("unclipped", hold.Take(1, 4100), "unclipped target survives the one-second hold");
+Equal<string?>(null, hold.Take(1, 4101), "unclipped hold dispatches once");
+Equal(true, MapTarget.Rejection(true, false, 30, 80, false, true, true, false, false) is not null, "disabled fallback requires clip");
+Equal(true, MapTarget.Rejection(true, false, 30, 80, false, true, false, true, false) is not null, "outside client window");
+Equal(true, MapTarget.Rejection(true, false, 30, 80, false, true, true, true, true) is not null, "open popup blocks fallback");
+Equal(true, MapTarget.Rejection(true, false, 30, 80, true, true, true, true, true) is not null, "open popup blocks clipped targets");
+
+foreach (var (left, shift, name) in new[]
+{
+    (false, true, "left released"),
+    (true, false, "Shift released"),
+    (false, false, "focus lost"),
+})
+{
+    StartHold(4000);
+    Equal(true, hold.ObserveInput(left, shift, 4100), $"{name} cancels");
+    Equal<string?>(null, hold.Take(1, 5100), $"{name} prevents dispatch");
+}
+
+foreach (var reason in new[] { "Escape", "right-click", "unloaded" })
+{
+    StartHold(6000);
+    hold.Cancel();
+    Equal<string?>(null, hold.Take(1, 7100), reason);
+    Equal<int?>(null, hold.Progress(1, 7100), $"{reason} clears the countdown");
+}
+
+StartHold(8000);
+Equal(true, hold.CancelIfInvalid(1, 8100, false), "map closure cancels");
+StartHold(8500);
+Equal(true, hold.CancelIfInvalid(1, 8600, false), "popup opening invalidates the active map gesture");
+StartHold(9000);
+Equal(true, hold.CancelIfInvalid(2, 9100, true), "new world discards old target");
+StartHold(10000);
+Equal(true, hold.CancelIfInvalid(1, 10253, true), "missing fresh input cancels");
+StartHold(10500);
+Equal(true, hold.ObserveInput(true, true, 10753), "a resumed render sample cannot revive stale input");
+ArmPress(11000);
+hold.Cancel();
+Equal(false, hold.Capture("queued after release", 1, 11100, pixel, null), "cancellation discards queued Map.Clicked");
+press = hold.RecordPress(1, 12000, pixel)!;
+var nextPress = hold.RecordPress(1, 12020, pixel)!;
+hold.Arm(press);
+Equal(false, hold.Capture("first click after second down", 1, 12030, pixel, null), "old posted press cannot arm replacement");
+hold.Arm(nextPress);
+Equal(true, hold.Capture("second click", 1, 12040, pixel, null), "current queued press can still be confirmed");
+for (var sample = 12220; sample <= 13020; sample += 200)
+    hold.ObserveInput(true, true, sample);
+Equal(false, hold.CancelIfInvalid(1, 13020, true), "already captured target requires only an open map, even if later frames lack a clip");
+Equal("second click", hold.Take(1, 13020), "dispatch uses the original world target without a fresh clip");
+
+var first = Guid.NewGuid();
+var second = Guid.NewGuid();
+var third = Guid.NewGuid();
+var ledger = new RequestLedger<string>();
+Equal(Admission.Accepted, ledger.Admit(1, "admin", first), "first request");
+Equal(Admission.Duplicate, ledger.Admit(1, "admin", first), "duplicate while running");
+Equal(Admission.Busy, ledger.Admit(1, "admin", second), "same player cannot overlap");
+Equal(Admission.Accepted, ledger.Admit(1, "other-admin", first), "identity scopes request ID");
+ledger.Finish(1, "admin");
+Equal(Admission.Duplicate, ledger.Admit(1, "admin", first), "replay after completion");
+Equal(Admission.Duplicate, ledger.Admit(1, "admin", second), "busy request cannot be replayed later");
+Equal(Admission.Accepted, ledger.Admit(1, "admin", third), "next distinct request");
+Equal(Admission.Accepted, ledger.Admit(2, "admin", first), "new world ledger");
+Equal(Admission.Closed, ledger.Admit(1, "admin", first), "stale world cannot roll back the ledger");
+ledger.Finish(1, "admin");
+Equal(Admission.Busy, ledger.Admit(2, "admin", second), "stale completion cannot release current request");
+ledger.Close();
+Equal(Admission.Closed, ledger.Admit(2, "admin", second), "unload rejects new work");
+Equal(Admission.Closed, ledger.Admit(3, "admin", second), "unload remains closed across worlds");
+
+var movementLedger = new RequestLedger<string>();
+Equal(Admission.Accepted, movementLedger.Admit(1, "admin", first, movement: true), "one native request admitted");
+Equal(Admission.Busy, movementLedger.Admit(1, "admin", second, movement: true), "transport expiry cannot unlock pending native movement");
+movementLedger.Finish(1, "admin", movementUncertain: true);
+Equal(Admission.Duplicate, movementLedger.Admit(1, "admin", first, movement: true), "timed-out nonce cannot replay");
+Equal(Admission.Uncertain, movementLedger.Admit(1, "admin", third, movement: true), "new nonce cannot repeat uncertain movement");
+Equal(Admission.Accepted, movementLedger.Admit(1, "admin", Guid.NewGuid()), "terrain diagnostic allowed after native timeout");
+movementLedger.Finish(1, "admin");
+Equal(Admission.Accepted, movementLedger.Admit(2, "admin", first, movement: true), "new world clears old native uncertainty");
+movementLedger.Finish(1, "admin", movementUncertain: true);
+movementLedger.Finish(2, "admin");
+Equal(Admission.Accepted, movementLedger.Admit(2, "admin", second, movement: true), "old callback cannot lock new world");
+
+foreach (var (x, z) in new[] { (double.NaN, 1d), (1d, double.PositiveInfinity), (-1d, 1d), (1d, 12001d) })
+    Equal(false, Preflight.InMap(x, z), $"reject invalid coordinates ({x}, {z})");
+Equal(true, Preflight.InMap(0, 12000), "finite inclusive map bounds");
+
+bool current = true, admin = true, available = true;
+var timeLeft = TimeSpan.FromSeconds(9);
+var probes = 0;
+TimeSpan actualBudget = default;
+TerrainPoint? hit = new(123, 42, 456);
+Func<TimeSpan, Task<TerrainPoint?>> probe = budget =>
+{
+    probes++;
+    actualBudget = budget;
+    return Task.FromResult(hit);
+};
+Task<TerrainCheck> Resolve() =>
+    Preflight.Resolve(123, 456, () => current, () => admin, () => available, () => timeLeft, probe);
+
+admin = false;
+Equal(new TerrainCheck(PreflightResult.Refused), await Resolve(), "non-admin denied");
+available = false;
+admin = true;
+Equal(new TerrainCheck(PreflightResult.Unavailable), await Resolve(), "missing capabilities refuse");
+available = true;
+timeLeft = TimeSpan.Zero;
+Equal(new TerrainCheck(PreflightResult.TerrainTimeout), await Resolve(), "expired action refuses before probing");
+Equal(0, probes, "no terrain reads after initial refusal");
+
+timeLeft = TimeSpan.FromSeconds(9);
+Equal(new TerrainCheck(PreflightResult.SurfaceValidated, hit), await Resolve(), "only verified server ground becomes an arrival candidate");
+Equal(TimeSpan.FromSeconds(4), actualBudget, "terrain budget cap");
+hit = null;
+timeLeft = TimeSpan.FromSeconds(2);
+Equal(new TerrainCheck(PreflightResult.NoSurface), await Resolve(), "unavailable terrain has no fallback");
+Equal(TimeSpan.FromSeconds(1), actualBudget, "uses only part of remaining action time");
+hit = new(124, 42, 456);
+Equal(new TerrainCheck(PreflightResult.InvalidSurface), await Resolve(), "mismatched column refuses");
+hit = new(123, double.NaN, 456);
+Equal(new TerrainCheck(PreflightResult.InvalidSurface), await Resolve(), "nonfinite altitude refuses");
+hit = new(123, 1501, 456);
+Equal(new TerrainCheck(PreflightResult.InvalidSurface), await Resolve(), "out-of-range altitude refuses");
+
+async Task CheckAfterAwait(Action transition, PreflightResult expected, string name)
+{
+    var pending = new TaskCompletionSource<TerrainPoint?>(TaskCreationOptions.RunContinuationsAsynchronously);
+    probe = _ => pending.Task;
+    var result = Resolve();
+    Equal(false, result.IsCompleted, $"{name} starts asynchronously");
+    transition();
+    pending.SetResult(new TerrainPoint(123, 42, 456));
+    Equal(new TerrainCheck(expected), await result, name);
+    current = admin = available = true;
+    timeLeft = TimeSpan.FromSeconds(9);
+}
+
+await CheckAfterAwait(() => timeLeft = TimeSpan.Zero, PreflightResult.TerrainTimeout, "late ground after deadline");
+await CheckAfterAwait(() => current = false, PreflightResult.Stale, "world or player changed during load");
+await CheckAfterAwait(() => current = false, PreflightResult.Stale, "unload during terrain load");
+await CheckAfterAwait(() => admin = false, PreflightResult.Refused, "permissions revoked during load");
+await CheckAfterAwait(() => available = false, PreflightResult.Unavailable, "capability lost during load");
+
+var ground = new TerrainPoint(123, 42, 456);
+var destination = TeleportMovement.Destination(ground);
+Equal(new TerrainPoint(123, 42.5, 456), destination, "arrival offset preserves the verified column");
+var arrived = new NativeArrival(true, false, false, true, destination);
+Equal(MovementResult.Arrived, TeleportMovement.Verify(destination, arrived, ground), "native and live arrival verified after the character settles");
+Equal(MovementResult.NativeFailed, TeleportMovement.Verify(destination, arrived with { Moved = false }, destination), "native rejection never reports success");
+Equal(MovementResult.NativeTimedOut, TeleportMovement.Verify(destination, arrived with { Moved = false, TimedOut = true }, null), "native timeout is explicit");
+Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived with { SameEntity = false }, destination), "wrong result entity");
+Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived with { Unexpected = true }, destination), "native off-target or raw-target flag");
+Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination,
+    arrived with { Position = destination with { X = 125 } }, destination), "native position outside tolerance");
+Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived, null), "world or player lost or position unavailable");
+Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived, destination with { Y = 40 }), "live player outside tolerance");
+Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived, destination with { Z = double.NaN }), "invalid live position");
+
+var candidate = new TerrainPoint(7937.35, 735, 1497.08);
+Equal(true, Preflight.ConfirmsSurface(candidate, candidate, 2), "repeated elevation allowed when a separate ray confirms it");
+Equal(false, Preflight.ConfirmsSurface(candidate, candidate with { Y = 737 }, 0), "reject a hit at the second ray's origin");
+Equal(false, Preflight.ConfirmsSurface(candidate, candidate, 0), "reject zero-distance evidence even at the candidate");
+Equal(false, Preflight.ConfirmsSurface(candidate, candidate with { Y = 734 }, 3), "reject a different nearby surface");
+Equal(false, Preflight.ConfirmsSurface(candidate, candidate, double.NaN), "reject invalid ray distance");
+Equal(false, Preflight.ConfirmsSurface(candidate, candidate with { Z = candidate.Z + 0.2 }, 2), "reject hit in a different column");
+
+var start = new TerrainPoint(8019.884277, 764.500122, 1557.482910);
+var emergencyReturn = new TerrainPoint(8019.75, 765.25, 1560);
+var rollbackTarget = TeleportMovement.Destination(candidate);
+async Task<(SustainedArrival Result, List<int> Samples, int Reads)> Observe(
+    Func<long, TerrainPoint?> position, long? changeSessionAt = null, bool hitch = false,
+    TerrainPoint? initial = null)
+{
+    var now = 0L;
+    var reads = 0;
+    var samples = new List<int>();
+    var result = await TeleportMovement.Observe(initial ?? start, rollbackTarget,
+        () => changeSessionAt is null || now < changeSessionAt.Value,
+        () => { reads++; return position(now); },
+        () => now,
+        () => { now += hitch && now == 0 ? 900 : 25; return Task.CompletedTask; },
+        (due, _, _) => samples.Add(due));
+    return (result, samples, reads);
+}
+
+var sustained = await Observe(_ => rollbackTarget);
+Equal(SustainedArrival.Confirmed, sustained.Result, "all five post-native observations confirm arrival");
+Equal("100,500,1000,2000,3000", string.Join(",", sustained.Samples), "exact post-native observation deadlines");
+Equal(5, sustained.Reads, "five bounded position reads");
+Equal(SustainedArrival.RolledBack, (await Observe(t => t >= 1983 ? emergencyReturn : rollbackTarget)).Result,
+    "engine recovery near the preflight start at about two seconds");
+Equal(SustainedArrival.RolledBack, (await Observe(t => t >= 2734 ? emergencyReturn : rollbackTarget)).Result,
+    "engine recovery at 2.7 seconds still prevents success");
+Equal(SustainedArrival.RolledBack, (await Observe(t => t is >= 500 and < 1000 ? emergencyReturn : rollbackTarget)).Result,
+    "a sampled return still prevents success if the final position recovers");
+Equal(SustainedArrival.Drifted, (await Observe(_ => rollbackTarget with { X = rollbackTarget.X + 2 })).Result,
+    "movement away from the destination without evidence of a return");
+Equal(SustainedArrival.Drifted, (await Observe(_ => rollbackTarget with { X = rollbackTarget.X + 4 },
+    initial: rollbackTarget with { X = rollbackTarget.X + 4 })).Result, "nearby starting and arrival regions are ambiguous");
+Equal(SustainedArrival.Unverified, (await Observe(t => t == 500 ? null : rollbackTarget)).Result,
+    "missing intermediate observation prevents success");
+var stalled = await Observe(_ => rollbackTarget, hitch: true);
+Equal(SustainedArrival.Unverified, stalled.Result, "a slow tick cannot backfill missed observations");
+Equal(3, stalled.Reads, "missed deadlines do not read the same position twice");
+var changedWorld = await Observe(_ => rollbackTarget, changeSessionAt: 750);
+Equal(SustainedArrival.SessionChanged, changedWorld.Result, "session changes end verification");
+Equal(2, changedWorld.Reads, "no position reads after the session changes");
+
+TerrainRayReply Miss() => new(true, null);
+TerrainRayReply Refusal(string reason) => new(false, reason);
+TerrainRayReply Hit(TerrainRay ray, double y, uint material = 2408435457, ushort voxel = 65308) =>
+    new(true, null, new TerrainHit(ray.From with { Y = y }, Math.Abs(ray.From.Y - y), material, voxel));
+
+async Task<(TerrainSearchResult Result, List<TerrainRayReading> Readings, List<TerrainRay> Loads)> Search(
+    Func<TerrainRay, TerrainRayReply> rays, Func<TerrainRay, bool?>? load = null, int budget = 4000,
+    long? changeSessionAt = null, double anchor = 765)
+{
+    var now = 0L;
+    var readings = new List<TerrainRayReading>();
+    var loads = new List<TerrainRay>();
+    var search = new TerrainSearch(7756.7, 1680.4, anchor, 256, TimeSpan.FromMilliseconds(budget),
+        () => now, () => changeSessionAt is null || now < changeSessionAt,
+        () => { now += 16; return Task.CompletedTask; }, rays,
+        ray => { loads.Add(ray); return load is null ? true : load(ray); }, readings.Add);
+    return (await search.Run(), readings, loads);
+}
+
+var aboveTerrain = await Search(ray => ray.From.Y >= 810 && ray.To.Y <= 810 ? Hit(ray, 810) : Miss());
+Equal(TerrainSearchStatus.Confirmed, aboveTerrain.Result.Status, "highest surface confirmed through clear upper bands");
+Equal<double?>(810, aboveTerrain.Result.Surface?.Y, "confirmed terrain elevation");
+Equal(2, aboveTerrain.Readings.Count(reading => reading.State == TerrainRayState.Surface), "positive-distance surface recorded twice");
+Equal(TerrainRayPurpose.Confirmation, aboveTerrain.Readings[^1].Purpose, "confirmation ray is labelled distinctly");
+Equal(true, aboveTerrain.Readings.All(reading => reading.Ray.Realm == 0), "each reading keeps its realm");
+Equal<uint?>(2408435457, aboveTerrain.Readings[^1].Reply.Hit?.Material, "material retained");
+Equal<ushort?>(65308, aboveTerrain.Readings[^1].Reply.Hit?.Voxel, "raw voxel retained");
+Equal(0, aboveTerrain.Loads.Count, "loaded terrain needs no explicit load");
+
+var clearColumn = await Search(_ => Miss());
+Equal(TerrainSearchStatus.ClearColumn, clearColumn.Result.Status, "loaded clear column");
+Equal(-200d, clearColumn.Readings[^1].Ray.To.Y, "bottom ray clipped to declared bounds");
+
+var occupied = await Search(ray => Hit(ray, ray.From.Y));
+Equal(TerrainSearchStatus.OccupiedOrigin, occupied.Result.Status, "fully occupied starting point cannot certify surface");
+Equal<double?>(0, occupied.Readings[^1].Reply.Hit?.Distance, "zero distance retained in trace");
+Equal<TerrainPoint?>(null, occupied.Result.Surface, "occupied origin yields no destination");
+var nearOrigin = await Search(ray => Hit(ray, ray.From.Y - 0.05));
+Equal(TerrainSearchStatus.OccupiedOrigin, nearOrigin.Result.Status, "near-origin hit is rejected");
+
+var seam = await Search(ray => ray.From.Y == 1244 ? Hit(ray, 1244) :
+    ray.From.Y == 1246 ? Hit(ray, 1243.75) : Miss());
+Equal(TerrainSearchStatus.Confirmed, seam.Result.Status, "seam hit can be re-read from the previously cleared band");
+Equal<double?>(1243.75, seam.Result.Surface?.Y, "seam retry uses a positive-distance hit");
+
+var tileReady = false;
+var streamed = await Search(ray => ray.From.Y == 1500 && ray.To.Y == 1244 && !tileReady ? Refusal("NotLoaded") :
+    ray.From.Y >= 1400 && ray.To.Y <= 1400 ? Hit(ray, 1400) : Miss(), _ => tileReady = true);
+Equal(TerrainSearchStatus.Confirmed, streamed.Result.Status, "load and retry can recover the upper band");
+Equal(1, streamed.Loads.Count, "one explicit load request for missing upper band");
+Equal(streamed.Readings[1].Ray, streamed.Loads[0], "load covers the unresolved ray column");
+Equal(streamed.Readings[1].Ray, streamed.Readings[2].Ray, "the same unresolved band is recast");
+Equal<string?>("NotLoaded", streamed.Readings[1].Reply.Reason, "refusal reason retained");
+
+var missingUpper = await Search(ray => ray.From.Y == 1500 && ray.To.Y == 1244 ? Refusal("NotLoaded") :
+    ray.From.Y >= 810 && ray.To.Y <= 810 ? Hit(ray, 810) : Miss(), _ => false, budget: 80);
+Equal(TerrainSearchStatus.Deadline, missingUpper.Result.Status, "unloaded upper band times out");
+Equal(2, missingUpper.Readings.Count, "no lower-band probe while an upper band is unresolved");
+Equal<TerrainPoint?>(null, missingUpper.Result.Surface, "lower terrain cannot become a result through missing upper data");
+
+TerrainRayReply GridRay(TerrainRay ray) =>
+    Math.Max(ray.From.Y, ray.To.Y) >= 1024 || Math.Min(ray.From.Y, ray.To.Y) < 512
+        ? Refusal("OutOfGrid") : Miss();
+var grid = await Search(GridRay);
+Equal(TerrainSearchStatus.ClearColumn, grid.Result.Status, "both vertical grid boundaries are probed");
+Equal(true, grid.Readings.Any(reading => reading.State == TerrainRayState.OutOfGrid), "grid refusals logged separately");
+Equal(true, grid.Readings.Any(reading => reading.Ray.From.Y > 1023.98 && reading.Ray.From.Y < 1024 &&
+    reading.Ray.To.Y < 900 && reading.State == TerrainRayState.Clear), "scan starts just inside the measured ceiling");
+Equal(true, grid.Readings[^1].Ray.To.Y is >= 512 and < 512.02, "scan ends just inside the measured floor");
+Equal(0, grid.Loads.Count, "grid rejection does not trigger terrain loading");
+Equal(TerrainSearchStatus.OutOfGrid, (await Search(_ => Refusal("OutOfGrid"))).Result.Status, "no accessible anchor");
+
+foreach (var reason in new[] { "BudgetExceeded", "FrameBudget" })
+{
+    var budgetRefused = await Search(_ => Refusal(reason), budget: 64);
+    Equal(TerrainSearchStatus.Deadline, budgetRefused.Result.Status, $"{reason} respects the wall-time budget");
+    Equal(true, budgetRefused.Readings.All(reading => reading.State == TerrainRayState.Budget &&
+        reading.Reply.Reason == reason && reading.Ray == budgetRefused.Readings[0].Ray), $"{reason} retries the same segment");
+    Equal(0, budgetRefused.Loads.Count, $"{reason} requires no terrain load");
+}
+var rayLimit = await Search(_ => Refusal("BudgetExceeded"), budget: 10000);
+Equal(TerrainSearchStatus.RayLimit, rayLimit.Result.Status, "request also has an independent ray cap");
+Equal(96, rayLimit.Readings.Count, "bounded ray count");
+
+var hits = 0;
+var movedSurface = await Search(ray => ray.From.Y >= 810 && ray.To.Y <= 810
+    ? Hit(ray, ++hits == 1 ? 810 : 809) : Miss());
+Equal(TerrainSearchStatus.Inconsistent, movedSurface.Result.Status, "two conflicting readings cannot confirm terrain");
+hits = 0;
+var changedVoxel = await Search(ray => ray.From.Y >= 810 && ray.To.Y <= 810
+    ? Hit(ray, 810, voxel: ++hits == 1 ? (ushort)65308 : (ushort)65281) : Miss());
+Equal(TerrainSearchStatus.Inconsistent, changedVoxel.Result.Status, "changed voxel at the same height cannot confirm terrain");
+var unknownUpper = await Search(ray => ray.From.Y == 1500 && ray.To.Y == 1244 ? Refusal("InvalidHit") : Miss());
+Equal(TerrainSearchStatus.Unresolved, unknownUpper.Result.Status, "invalid upper hit is unresolved");
+Equal(2, unknownUpper.Readings.Count, "the search never skips an invalid upper segment");
+var cancelledLoad = await Search(ray => ray.From.Y == 1500 && ray.To.Y == 1244 ? Refusal("NotLoaded") : Miss(),
+    _ => false, changeSessionAt: 40);
+Equal(TerrainSearchStatus.Cancelled, cancelledLoad.Result.Status, "session change cancels explicit streaming polls");
+Equal(2, cancelledLoad.Loads.Count, "no streaming poll after the session changes");
+Equal(TerrainSearchStatus.LoadRefused, (await Search(_ => Refusal("NotLoaded"), _ => null)).Result.Status,
+    "build-world streaming refusal ends the search");
+
+// Two adjacent columns share a surface. Air may retain a terrain material.
+var footprint = Enumerable.Repeat((ushort)28, 20).ToArray();
+footprint[2] = footprint[3] = 0xff1c;
+double? Floor() => LandingColumn.Surface(footprint, 2, 10, 1, 760, 0.5);
+Equal<double?>(761, Floor(), "loaded full footprint");
+footprint[9] = 0x0080;
+Equal<double?>(null, Floor(), "unpainted building overhead");
+footprint[9] = 0xff1c;
+Equal<double?>(null, Floor(), "steep footprint");
+footprint[9] = 0;
+footprint[3] = 0;
+Equal<double?>(null, Floor(), "unsupported edge");
+footprint[3] = 0xff1c;
+var landingTick = 0;
+Task LandingTick() { landingTick++; return Task.CompletedTask; }
+TerrainRayReply FloorHit(TerrainRay r) => new(true, null, new(new(r.From.X, 761, r.From.Z), 2.5, 1, 0xff1c));
+var verified = await LandingColumn.Resolve(7905.2, 1591.6, () => landingTick < 70,
+    () => (landingTick > 50, Floor()), FloorHit, LandingTick);
+Equal<TerrainPoint?>(new(7905.2, 761, 1591.6), verified, "late tile readiness and matching short ray");
+Equal(52, landingTick, "independent confirmation on next tick");
+landingTick = 0;
+Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick < 5, () => (true, Floor()),
+    r => new(true, null, new(r.From, 0, 1, 0xff1c)), LandingTick), "occupied ray origin fails closed");
+Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick < 5, () => (false, null),
+    _ => throw new Exception("unloaded ray"), LandingTick), "unloaded tile deadline");
+landingTick = 0;
+Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick == 0, () => (true, Floor()),
+    FloorHit, LandingTick), "session lost before confirmation");
+
+landingTick = 0;
+Equal<TerrainPoint?>(null, await LandingColumn.Resolve(1, 2, () => landingTick < 4, () => (true, Floor()),
+    r => { var y = landingTick % 2 == 0 ? 760.3 : 761;
+           return new(true, null, new(new(r.From.X, y, r.From.Z), r.From.Y - y, 1, 0xff1c)); },
+    LandingTick), "unstable short ray below a stable voxel footprint");
+
+Console.WriteLine($"PASS: {passed} assertions (managed simulations, no native gameplay).");

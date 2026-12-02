@@ -21,7 +21,15 @@ import time
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-MOD_IDS = {"SurvivalQoL": "survival-qol", "EndlessChests": "endless-chests-kiln", "NoClipToggle": "noclip-toggle", "BaseStationMagicStorage": "base-station-magic-storage", "GemForgeStorage": "gemforge-magic-storage", "BaseCleanup": "base-cleanup"}
+MOD_IDS = {
+    "SurvivalQoL": "survival-qol",
+    "EndlessChests": "endless-chests-kiln",
+    "NoClipToggle": "noclip-toggle",
+    "BaseStationMagicStorage": "base-station-magic-storage",
+    "GemForgeStorage": "gemforge-magic-storage",
+    "BaseCleanup": "base-cleanup",
+    "EmbervaleTeleport": "embervale-teleport",
+}
 SHA = re.compile(r"[0-9a-f]{40}")
 TAG = re.compile(r"v\d+\.\d+\.\d+-dev\.\d+(?:\.\d+)*")
 
@@ -191,7 +199,7 @@ def build(mod: str) -> None:
 def main() -> int:
     try:
         if len(sys.argv) != 2:
-            raise ValueError("usage: build-compat.py SurvivalQoL|EndlessChests|NoClipToggle|BaseStationMagicStorage|GemForgeStorage|BaseCleanup")
+            raise ValueError("usage: build-compat.py " + "|".join(MOD_IDS))
         build(sys.argv[1])
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"Kiln compatibility build FAILED: {exc}", file=sys.stderr)

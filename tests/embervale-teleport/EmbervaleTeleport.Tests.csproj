@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../EmbervaleTeleport/HoldCountdown.cs" Link="HoldCountdown.cs" />
+    <Compile Include="../../EmbervaleTeleport/MapTarget.cs" Link="MapTarget.cs" />
+    <Compile Include="../../EmbervaleTeleport/LandingColumn.cs" Link="LandingColumn.cs" />
+    <Compile Include="../../EmbervaleTeleport/TerrainSearch.cs" Link="TerrainSearch.cs" />
+    <Compile Include="../../EmbervaleTeleport/Preflight.cs" Link="Preflight.cs" />
+    <Compile Include="../../EmbervaleTeleport/TeleportMovement.cs" Link="TeleportMovement.cs" />
+    <Compile Include="../../EmbervaleTeleport/RequestLedger.cs" Link="RequestLedger.cs" />
+  </ItemGroup>
+</Project>
