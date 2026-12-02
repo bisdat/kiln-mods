@@ -13,8 +13,8 @@ void Check(bool condition, string message)
 using var stream = Assembly.GetExecutingAssembly()
     .GetManifestResourceStream("EndlessChests.CatalogueJson")!;
 Check(Convert.ToHexString(SHA256.HashData(stream)).Equals(
-    "ecdb01be8630ba23c1cc88a23e949c434ead59a6313d229b911364b574ea39b3",
-    StringComparison.OrdinalIgnoreCase), "canonical catalogue changed from v0.6.3");
+    "9af05ecfbc702571170b261d4aae488863b9ba89ebe9582cf4bee929a119cdcb",
+    StringComparison.OrdinalIgnoreCase), "canonical catalogue changed from the v0.6.5 Twitch Drop exclusions");
 stream.Position = 0;
 using var data = JsonDocument.Parse(stream);
 Check(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
@@ -65,7 +65,22 @@ try
     Check(catalogue.Resolve("0", 72).Items.Count == 0, "unknown catalogue ID accepted");
     Items.Registry[id] = original;
 
-    Check(catalogue.Groups.Count == 230 && Items.Registry.Count == 3481, "catalogue counts changed");
+    foreach (var (changedId, group, oldDebugName) in new[]
+    {
+        (2318148753u, "Crafting S-V", "Material_TX_Trophy_Scavenger_Deep_Forest_Heavy_head"),
+        (2799025465u, "Sparkworks", "Prop_Logic_Trap_Lightning"),
+    })
+    {
+        var current = Items.Registry[changedId];
+        Check(catalogue.Resolve(group, 72).Items.Any(i => i.Id.Value == changedId),
+            $"updated identity {changedId} missing from {group}");
+        Items.Registry[changedId] = current with { Name = oldDebugName };
+        Check(!catalogue.Resolve(group, 72).Items.Any(i => i.Id.Value == changedId),
+            $"stale internal name accepted for {changedId}");
+        Items.Registry[changedId] = current;
+    }
+
+    Check(catalogue.Groups.Count == 230 && Items.Registry.Count == 3470, "catalogue counts changed");
     foreach (var group in data.RootElement.GetProperty("groups").EnumerateObject())
     {
         var expected = group.Value.EnumerateArray().SelectMany(e => e.ValueKind == JsonValueKind.Number

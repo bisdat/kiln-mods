@@ -1,12 +1,36 @@
-# Endless Chests (Kiln) — v0.6.4 (experimental)
+# Endless Chests (Kiln) — v0.6.5
 
 An independent C# implementation through the Kiln SDK, retaining the original Endless Chests group defaults (attributed to HipShot808) and adding dedicated weapon groups. It does **not** load or redistribute the Windows ShroudForge DLL or use undocumented native memory offsets.
 
 **v0.6.0 — dedicated weapon groups ([issue #45](https://github.com/bisdat/kiln-mods/issues/45)):** Adds **489 verified weapon IDs and 58 equipable shields** across **10 new chest-sized groups**, covering one-handed melee, two-handed melee, daggers, bows, wands, staffs and shields. All 195 existing groups, 3,464 original positions and 2,934 pre-existing item identities are retained. Total: **205 groups, 4,011 entries and 3,481 distinct item IDs**, with zero unresolved entries. Weapon identities come from the Kiln SDK's internal class/debug names, not ambiguous display names. Older tier variants and craft/loot entries remain individually identifiable. The mod's runtime and settings INI are unchanged; only the embedded canonical JSON, version and tests change.
 
+### Catalogue refresh (v0.6.5)
+
+The canonical catalogue follows the [official Kiln dev.32.9 item table](https://github.com/frostdev-ops/kiln/blob/2c4466f6feb5c60e31b57684261ccba2e77f8096/managed/services/Kiln.Items/Data/items.tsv). The refresh updates 17 identity records and preserves all 230 ordered groups.
+
+- The five Archer DPS armour IDs now display as Sky Specter and the five Assassin armour IDs as Ashwind Strider. Their internal names, equipment categories and `Ranged Armor 2` membership remain intact. [Keen Games Patch #1 notes](https://enshrouded.com/en-us/news/changelog-for-patch-1)
+- Scavenger Scattershot Head (`2318148753`) keeps its display name, Materials category and `Crafting S-V` position. Its internal name changes from `Deep_Forest` to `Deepforest`.
+- Projectile Launcher (`2799025465`), formerly Lightning Trap, keeps the BuildTools category and its `Sparkworks` and `Pyrotechnics` positions. Kiln's shipped-catalogue test identifies it as the same ID across Patch #2. [Kiln shipped-catalogue test](https://github.com/frostdev-ops/kiln/blob/2c4466f6feb5c60e31b57684261ccba2e77f8096/managed/tests/Kiln.Items.Tests/ShippedCatalogTests.cs)
+- The remaining five changes update the labels Gray Blades, Resource Bundle I, Nettle Seedling, Wood Banister IV and Cylindrical Pillow III.
+
+Eleven entitlement-restricted Twitch Drop IDs were removed from Decorations 1,
+3, 4 and 5. The ordinary Fae Deer Pillow, Flightless Redtail Pillow, Flower
+Wreath, Hophare Pillow, Heart Pillow and Large Salon Mirror retain their
+existing memberships. Hollow's Eve Banner remains in Banners and Wall
+Furnishings because its entitlement requirements are unverified.
+
+The minimum runtime is **Kiln 0.2.0-dev.32.8**. Packaging uses the official
+dev.32.9 SDK and retains mod API `0.2`. The dev.32.8 item table agrees for
+all 3,470 retained IDs. A launcher may flag the newer build stamp.
+Direct chest names use the current catalogue's English labels.
+
+The owner confirmed gameplay acceptance of the corrected catalogue and the
+initial five Twitch Drop exclusions on Kiln dev.32.9. The owner accepted the
+final six exclusions without another gameplay run.
+
 ### Item identity compatibility correction (v0.6.4)
 
-Runtime display names no longer participate in identity verification. Kiln dev.31.35 / Mod API 0.2.32 resolves names through Game → Catalog → Mod → Derived, with an ID fallback; localisation or catalogue changes must not reject an otherwise identical item. Missing items, mismatched IDs/debug names/categories and blueprints still fail closed. Stored catalogue labels remain unchanged for selection, aliases and diagnostics. All groups, IDs, ordering, capacities, disabled selections and refill behaviour are preserved. The existing dev.15 SDK pin is unchanged; this fix does not use `DisplayNameSource`.
+Runtime display names no longer participate in identity verification. Kiln dev.31.35 / Mod API 0.2.32 resolves names through Game → Catalog → Mod → Derived, with an ID fallback. Missing items, mismatched IDs/debug names/categories and blueprints still fail closed. Stored catalogue labels continue to support selection, aliases and diagnostics. The v0.6.4 correction uses the existing identity API.
 
 ### Block consolidation correction (v0.6.3)
 
@@ -69,7 +93,7 @@ Use a **72-slot Magic Chest** for a complete 49–62-item group, including `Shie
 
 The remaining 21 records in the broad SDK `Weapons` category are non-class weapons (such as throwables, torches, unarmed/test objects); they are deliberately not added to these six classes. Shields instead use 58 `Equipment` items with `Shield_T*` or `Craft_Shield_T*` identities; five shield decorations and two protective-barrier spells are excluded. Existing Throwables and Handheld Torches groups are untouched. [Classification and acceptance details](../docs/research/ENDLESS-CHESTS-WEAPON-GROUPS.md).
 
-**v0.5.2 final identity reconciliation — [issue #38](https://github.com/bisdat/kiln-mods/issues/38):** All **27 remaining unresolved catalogue positions** have been mapped to current item identities. Catalogue schema **v2** supports explicit multi-variant sets (`{"variants":[123,456]}`) when different real items share a display name: the runtime expands and verifies every ID, never selecting an arbitrary same-name item. This preserves all **195 groups and 3,464 original positions**, now **0 unresolved**, covering **2,934 distinct verified game item IDs** (including 11 multi-variant positions and 39 variant references). The 27 include current craftable backpacks, distinct models of books and decorations, an additional Fern plant pot, and Resource Bundle I (whose game name contains **two spaces**). [Complete decisions and mapping ledger](../docs/research/ENDLESS-CHESTS-FINAL-27.md). Previous item IDs, renaming behaviour and user INI semantics are unchanged; **in-game testing is still required**.
+**v0.5.2 final identity reconciliation — [issue #38](https://github.com/bisdat/kiln-mods/issues/38):** All **27 remaining unresolved catalogue positions** have been mapped to current item identities. Catalogue schema **v2** supports explicit multi-variant sets (`{"variants":[123,456]}`) when different real items share a display name: the runtime expands and verifies every ID, never selecting an arbitrary same-name item. This preserves all **195 groups and 3,464 original positions**, now **0 unresolved**, covering **2,934 distinct verified game item IDs** (including 11 multi-variant positions and 39 variant references). The 27 include current craftable backpacks, distinct models of books and decorations, an additional Fern plant pot, and Resource Bundle I (the historical SDK label used two spaces). [Complete decisions and mapping ledger](../docs/research/ENDLESS-CHESTS-FINAL-27.md). Previous item IDs, renaming behaviour and user INI semantics are unchanged; **in-game testing is still required**.
 
 **v0.5.1 catalogue reconciliation — [issue #38](https://github.com/bisdat/kiln-mods/issues/38):** Resolve **100 of the remaining 127** uncertain legacy catalogue labels by verified item IDs. Current coverage is **3,437 of 3,464 group positions**, across **2,908 distinct game item IDs**; **27** ambiguous/absent labels remain explicit unresolved markers, without invented substitutions. This update repairs 45 colour/size-specific plant pots, 5 Magic Chest sizes, 4 ordinary chest sizes, 24 quoted inscription/decoration/mannequin labels, 5 numbered collectible pieces, and other carefully identified items including tier-specific flasks. The audit lists [all 100 mappings and every remaining candidate](../docs/research/ENDLESS-CHESTS-CATALOGUE-RECONCILIATION.md). **Only catalogue data and tests changed; the v0.5.0 refill runtime, settings format, and name/Empty semantics are unchanged.** Group order, size and total count remain the same.
 
@@ -119,12 +143,12 @@ No private string-store reads or Windows-client DLLs are required. The original 
 
 ## Canonical catalogue and user settings
 
-- [`defaults/catalogue.json`](defaults/catalogue.json) is **embedded into the mod and authoritative**. It defines 230 named groups, 5,232 logical entry positions and 3,481 verified item IDs with no unresolved entries; the original 195 groups and their 3,464 positions are unchanged. Eleven original positions expand to multiple explicitly listed physical variants. Group selection no longer reads display-name lists from an INI.
+- [`defaults/catalogue.json`](defaults/catalogue.json) is **embedded into the mod and authoritative**. It defines 230 named groups, 5,221 logical entry positions and 3,470 verified item IDs with no unresolved entries. The original 195 groups retain 3,453 positions after the eleven exclusions. Eleven positions expand to multiple explicitly listed physical variants.
 - [`defaults/endless-chests.defaults.ini`](defaults/endless-chests.defaults.ini) contains only `[Options]`, `[Aliases]`, `[DisabledGroups]`, and `[DisabledItems]`. The runtime copies it to its writable `endless-chests.ini` on first installation; an existing file remains in place, but any old `[Groups]` entries are ignored with a logged warning. To clean up an old file, back it up and replace its settings with the new small defaults, then `echest reload`.
 - `[DisabledItems]` uses **numeric game IDs**, for example `3509012331=1`. Disabled groups exclude their item IDs globally even if another group includes them. Ambiguous plain display names are no longer valid exclusion keys. Two original aliases remain; the obsolete Diver's Endurance Flask alias was removed because its target is absent from the pinned catalogue.
 - To curate uncertain identities, edit the tracked JSON catalogue in the repository and rebuild; do not edit the packaged binary or attempt display-name substitutions. The CI contract validates every explicit ID against the pinned Kiln registry.
 
-The **tagged GitHub Release** publishes `endless-chests-kiln-0.6.4.zip`, standalone `endless-chests.catalogue.json` (reference), and `endless-chests.defaults.ini` (settings template). **Neither JSON nor INI is a Kiln-installable mod.**
+Tagged releases include the installable ZIP, standalone `endless-chests.catalogue.json` (reference), and `endless-chests.defaults.ini` (settings template).
 
 The active `chests.json` file (typically in `kiln/data/endless-chests-kiln/`) stores existing manual chest bindings and settings:
 
@@ -151,9 +175,9 @@ Gear level/rarity/perk upgrades and gem-level special items from ShroudForge are
 ## Installation
 
 1. **Back up the world**, especially chests with valuables.
-2. Use a compatible Kiln runtime (this repo pins published Kiln `v0.2.0-dev.15`).
+2. Use Kiln `0.2.0-dev.32.8` or later.
 3. From a successful [Endless Chests packaging run](https://github.com/bisdat/kiln-mods/actions/workflows/endless-chests.yml), download the `endless-chests-kiln-package` artifact, or use the [tagged GitHub Releases](https://github.com/bisdat/kiln-mods/releases) page for the individual ZIP and JSON catalogue and INI settings assets.
-4. Extract the Actions artifact (if downloaded) and import the enclosed **`endless-chests-kiln-0.6.4.zip`** into Kiln's Library. Enable v0.6.4 in the active profile and restart Enshrouded. The accompanying JSON and settings INI are separate reference downloads, **not** an installable Kiln package.
+4. Extract the Actions artifact (if downloaded) and import the versioned `endless-chests-kiln-*.zip` into Kiln's Library. Enable that version in the active profile and restart Enshrouded.
 5. Try **`TOOLS → starter blocks → My Storage → Empty`** on a throwaway chest. The unrecognised name must **not** delete the blocks; Empty **must** clear them without confirmation.
 
 ## Kiln console commands (optional)
@@ -186,7 +210,7 @@ cat kiln/control/console/probe.result.json
 
 ## CI and development
 
-The GitHub Actions workflow validates all 230 groups and 5,232 entry positions, verifies all 3,481 item IDs against the pinned Kiln SDK and independently classifies all 489 weapons and 58 equipable shields into the ten dedicated groups. It also verifies that all 195 original groups and 2,934 previous identities remain exactly unchanged, checks the 100 v0.5.1 repairs, final 27 reconciliations and 11 explicit variant sets, and tests Mycelium, Indigo, Basalt, Grasshopper, Scarab, Torch, Oven, loot armour and historical fixes. It also tests INI settings, 32 Empty case variants and game-name FNV fingerprints. Release assets include the compiled mod, catalogue JSON and settings INI.
+The GitHub Actions workflow validates all 230 groups, 5,221 entry positions and 3,470 IDs against the pinned Kiln SDK. It checks the eleven Twitch Drop exclusions, ordinary variants, 100 v0.5.1 repairs, final 27 reconciliations and 11 explicit variant sets. The ten dedicated groups retain the accepted 489 weapons and 58 shields. Newly registered weapons and shields are outside those groups pending a catalogue review. CI also tests INI settings, case-insensitive names and game-name FNV fingerprints.
 
 The executable identity regression harness links the production catalogue resolver and name matcher with a small fake Kiln item registry (not Kiln TestKit or a game runtime). It covers changed/localised/null/empty/derived labels, identity rejection, canonical selection/order/capacity and disabled settings. The existing Python checks validate catalogue data and source contracts; they are not runtime gameplay tests.
 
@@ -197,9 +221,7 @@ dotnet run --project tests/endless-chests/ItemIdentityTests/ItemIdentityTests.cs
 Local Linux build:
 
 ```bash
-KILN_UPSTREAM_SHA=eba9a5e1e0e0044a9146fdd53021a751e2957030 \
-KILN_SDK_VERSION=0.2.0-dev.local.20261107.61500 \
-bash scripts/build.sh EndlessChests
+KILN_RELEASE_TAG=v0.2.0-dev.32.9 bash scripts/build-compat.sh EndlessChests
 ```
 
-Output: `bin/Release/endless-chests-kiln-0.6.4.zip`. After merging this change into `main`, publishing tag **`endless-chests-v0.6.4`** triggers all three release assets automatically. New weapon-group in-game acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Catalogue resolution issue #38 was closed after v0.5.2 acceptance; other gameplay parity checks remain in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).
+The output is `bin/Release/endless-chests-kiln-0.6.5.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).

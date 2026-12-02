@@ -10,7 +10,7 @@ The preceding [0.5.1 reconciliation](ENDLESS-CHESTS-CATALOGUE-RECONCILIATION.md)
 - **Decorations/books:** when the SDK contains genuinely different models using an identical display name, represent the original group position as `{"variants": [idA, idB, ...]}` in catalogue schema v2. The runtime expands this to separately checked items in the same group, not a lowest-ID guess. **11 multi-variant positions, 39 explicit ID references**. Real IDs already available elsewhere in that group are not duplicated.
 - **Farmbeds, lanterns and prison fences:** select the missing decorative variant, the non-underscored wall lantern and the ordinary fence rather than production or fixed/static placeholders.
 - **Fern Pot:** the three size-qualified Fern items already exist next to this original entry. The missing unsized Fern model has debug identity `Empty_Flower_Pot_CNY_Fern_01` (ID `673405648`, displayed in-game as `Fern`). Needs an in-game visual confirmation of the exact pot model.
-- **Resource Bundle I:** this was never absent. Its actual SDK display label is `Resource  Bundle I` (**two spaces**), ID `1313835688`, debug `Prop_Decoration_T1_RessourceBundle_01`. Verified against [current game item list](https://enshroudedsaveeditor.com/items) and [official wiki craft recipe](https://enshrouded.wiki.gg/wiki/Resource_Bundle_I). Never substitute Resource Bundle II.
+- **Resource Bundle I:** the historical dev.28 SDK label used two spaces (`Resource  Bundle I`). The dev.32.9 label uses one space and retains ID `1313835688` and debug name `Prop_Decoration_T1_RessourceBundle_01`. Keep that ID to select Bundle I. [Kiln dev.32.9 item table](https://github.com/frostdev-ops/kiln/blob/2c4466f6feb5c60e31b57684261ccba2e77f8096/managed/services/Kiln.Items/Data/items.tsv)
 - **Behaviour:** no display-name guessing, and no numeric-ID reassignments to the existing 3,437 verified slots. The only C# change is support for schema-v2 explicit variant arrays. Individual item verification and refill/rename semantics remain unchanged.
 
 ## Full resolution ledger
@@ -47,6 +47,6 @@ The preceding [0.5.1 reconciliation](ENDLESS-CHESTS-CATALOGUE-RECONCILIATION.md)
 
 ## Validation
 
-`scripts/test-endless-catalogue-repairs.py` continues to verify all 100 of the previous 0.5.1 fixes at their **same group positions**, and `scripts/test-endless-final-27.py` independently checks each new position's IDs, game debug names, display labels and categories against the checked-out SDK. The full validator asserts **0 unresolved positions**, **2,934 distinct game IDs**, **3,464 original positions** and no variant set with unknown or repeated IDs. Both the stable build and Kiln latest-release follower run these tests.
+`scripts/test-endless-catalogue-repairs.py` checks all 100 previous fixes and `scripts/test-endless-final-27.py` checks the final 27 positions and their SDK metadata. The tests adjust historical decoration positions for the eleven v0.6.5 exclusions. Both the stable build and Kiln latest-release follower run these tests.
 
 The 1.0 in-game acceptance test should check `Backpacks`, `Books`, `Dividers`, `Flower Pots 1`, `Miscellaneous 2`, and one of the decoration groups using a disposable empty Magic Chest. A passed build/registry validation is not an assertion that game inventory transactions succeed.

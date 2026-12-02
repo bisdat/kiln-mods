@@ -17,7 +17,7 @@ MOD = ROOT / "EndlessChests/EndlessChestsMod.cs"
 assert SDK.is_file(), "Build the workflow-pinned Kiln SDK before validation"
 data = json.loads(CAT.read_text(encoding="utf-8"))
 assert data["schemaVersion"] == 2
-assert data["kilnSdkCommit"] == "eba9a5e1e0e0044a9146fdd53021a751e2957030"
+assert data["kilnSdkCommit"] == "2c4466f6feb5c60e31b57684261ccba2e77f8096"
 
 registry = {}
 for line in SDK.read_text(encoding="utf-8").splitlines():
@@ -28,17 +28,25 @@ for line in SDK.read_text(encoding="utf-8").splitlines():
 
 items, groups = data["items"], data["groups"]
 assert len(groups) == 230
-assert len(items) == 3481
+assert len(items) == 3470
 assert len(groups) == len(set(name.casefold() for name in groups)), "case-colliding groups"
 
+identity_errors = []
 for raw_id, item in items.items():
     assert re.fullmatch(r"[1-9][0-9]*", raw_id), raw_id
-    item_id = int(raw_id)
-    assert item_id in registry, raw_id
     expected = (item["debugName"], item["displayName"], item["category"])
-    actual = registry[item_id]
-    assert expected[0] == actual[0] and expected[1].casefold() == actual[1].casefold()
-    assert expected[2] == actual[2], (raw_id, expected, actual)
+    actual = registry.get(int(raw_id))
+    if actual is None or (
+        expected[0] != actual[0]
+        or expected[1].casefold() != actual[1].casefold()
+        or expected[2] != actual[2]
+    ):
+        identity_errors.append(f"Item {raw_id}: expected {expected!r}, actual {actual!r}")
+if identity_errors:
+    raise AssertionError(
+        "Catalogue identity mismatches (debug name, display name, category):\n"
+        + "\n".join(identity_errors)
+    )
 
 total = resolved = unresolved = variants = variant_refs = 0
 used = set()
@@ -70,9 +78,24 @@ for group, members in groups.items():
                     assert isinstance(entry["candidates"], list)
                     assert all(isinstance(x, int) and x in registry for x in entry["candidates"])
                 unresolved += 1
-assert total == 5232, total
-assert resolved == 5232, resolved
+assert total == 5221, total
+assert resolved == 5221, resolved
 assert unresolved == 0, unresolved
+excluded_twitch_drops = {
+    "2569698570", "3507499853", "2236552740", "627624860", "1622296983",
+    "2863367984", "2148329352", "3748979170", "1050997793", "1101637290", "2469035941",
+}
+assert excluded_twitch_drops.isdisjoint(items), "Excluded Twitch Drop definitions remain"
+assert excluded_twitch_drops.isdisjoint(used), "Excluded Twitch Drop IDs remain in group entries"
+assert [len(groups[f"Decorations {i}"]) for i in (1, 3, 4, 5)] == [52, 48, 51, 50]
+assert 1936163292 in groups["Decorations 3"], "Ordinary Fae Deer Pillow missing"
+assert 1568297956 in groups["Decorations 3"], "Ordinary Flightless Redtail Pillow missing"
+assert 439541859 in groups["Miscellaneous 1"], "Ordinary Flower Wreath missing"
+assert 888761991 in groups["Decorations 4"], "Ordinary Hophare Pillow missing"
+assert 3024345321 in groups["Decorations 4"], "Ordinary Heart Pillow missing"
+assert 2659920887 in groups["Mirrors & Signs"], "Ordinary Large Salon Mirror missing"
+assert 2659920887 in groups["Wall Furnishings"], "Ordinary Large Salon Mirror missing from consolidation"
+assert all(3615680929 in groups[name] for name in ("Banners", "Wall Furnishings")), "Hollow's Eve Banner missing"
 assert variants == 11 and variant_refs == 39, (variants, variant_refs)
 assert all(
     sum(len(e["variants"]) if isinstance(e, dict) and "variants" in e else 1 for e in members) <= 72
@@ -188,9 +211,9 @@ assert contains("Backpacks", 3773368910)  # Current craftable Medium Backpack
 assert contains("Backpacks", 996296787)   # Current craftable Large Backpack
 assert 4231879756 not in groups["Backpacks"] # Old Small Backpack with no current recipe
 assert contains("Flower Pots 1", 673405648) # distinct unsized CNY Fern pot
-assert contains("Miscellaneous 2", 1313835688) # SDK spells Resource<two spaces>Bundle I
+assert contains("Miscellaneous 2", 1313835688) # Resource Bundle I retains its ID
 assert registry[1313835688] == (
-    "Prop_Decoration_T1_RessourceBundle_01", "Resource  Bundle I", "BuildTools")
+    "Prop_Decoration_T1_RessourceBundle_01", "Resource Bundle I", "BuildTools")
 assert any(isinstance(e, dict) and len(e.get("variants", [])) == 14 for e in groups["Books"])
 
 
