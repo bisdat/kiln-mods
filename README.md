@@ -42,7 +42,7 @@ Standalone data-only Kiln mod v0.1.0: changes `Tool_T6_FishingRod_epic` Fishing 
 [NoClip Toggle guide](NoClipToggle/README.md) |
 [Packaging workflow](.github/workflows/noclip-toggle.yml)
 
-Standalone Kiln mod v0.1.1 (backtick default following the accepted v0.1.0 toggle) for Kiln 0.2.0-dev.27 or newer. **backtick key** toggles Kiln's native NoClip with HUD feedback; remap the shortcut under Kiln → Keys. Unlike implementing separate collision handling, this mod delegates flight and safe-position recovery to Kiln. Hosted single-player uses the authoritative world tick; optional multiplayer requests are checked against Kiln's NoClip admin permission. Kiln's native NoClip and the initial toggle passed in-game on Bazzite/Proton. If an earlier keybinding was saved, reset it under Kiln → Keys to adopt the backtick default. The backtick shortcut was also confirmed in-game on Bazzite/Proton.
+NoClip Toggle v0.1.2 requires Kiln 0.2.0-dev.32.9 or newer with mod API 0.2.37 compatibility. The remappable **backtick** shortcut controls Kiln's NoClip on the server tick, with HUD feedback and no routine chat notices. Kiln handles safe-position recovery and its safety notices. Multiplayer requests require Kiln's NoClip admin permission. Reset a previously saved shortcut under Kiln → Keys to use backtick. The repository owner confirmed gameplay acceptance on Kiln 0.2.0-dev.32.9.
 
 ## Base Station Magic Storage — native production automation (test candidate)
 

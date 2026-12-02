@@ -1,8 +1,9 @@
-<Project Sdk="Kiln.Sdk/0.2.0-dev.27">
+<Project Sdk="Kiln.Sdk/0.2.0-dev.32.9">
   <PropertyGroup>
     <KilnModId>noclip-toggle</KilnModId>
     <KilnModName>NoClip Toggle</KilnModName>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
+    <KilnApiVersion>0.2.37</KilnApiVersion>
     <Authors>bisdat</Authors>
     <Description>Remappable in-game NoClip toggle using Kiln's built-in safe movement rules.</Description>
     <PackageProjectUrl>https://github.com/bisdat/kiln-mods</PackageProjectUrl>
@@ -12,4 +13,7 @@
     <KilnServices>Client;Ui;Network;Rules;Players;Permissions</KilnServices>
     <KilnGameIds>None</KilnGameIds>
   </PropertyGroup>
+  <ItemGroup>
+    <KilnDependency Include="kiln" Version="&gt;=0.2.0-dev.32.9" />
+  </ItemGroup>
 </Project>
