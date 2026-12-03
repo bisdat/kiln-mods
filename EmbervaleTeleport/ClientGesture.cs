@@ -11,6 +11,8 @@ internal sealed class ClientGesture : IDisposable
     private readonly HoldCountdown<MapClick> _hold = new();
     private readonly Logger _log;
     private readonly bool _allowUnclipped;
+    private readonly ModConfig<EmbervaleTeleportConfig> _config;
+    private readonly PendingMapClose<MapScreen> _close = new();
     private readonly KeyListener? _pointer;
     private readonly KeyListener? _keyboard;
     private readonly HudLine? _countdown;
@@ -24,11 +26,12 @@ internal sealed class ClientGesture : IDisposable
     private long _nextMapObservation;
     private (uint Session, bool ScreenMap, bool Open, bool View, bool Clip, bool Clicks, bool Actions, bool Menu)? _lastMap;
 
-    internal ClientGesture(Logger log, bool allowUnclipped)
+    internal ClientGesture(Logger log, ModConfig<EmbervaleTeleportConfig> config)
     {
         _log = log;
-        _allowUnclipped = allowUnclipped;
-        log.Info($"Unclipped map target fallback enabled={allowUnclipped}.");
+        _config = config;
+        _allowUnclipped = config.Value.AllowUnclippedMapTargets;
+        log.Info($"Unclipped map target fallback enabled={_allowUnclipped}.");
         if (Ui.Available)
         {
             var pointer = KeyInput.Listen(OnPointer, KeyListenFlags.Own | KeyListenFlags.Pointer);
@@ -173,7 +176,7 @@ internal sealed class ClientGesture : IDisposable
             return;
         }
         _log.Info("Teleport map menu entry selected.");
-        lock (_gate) Dispatch(click, Client.ClientWorldSession);
+        lock (_gate) Dispatch(click, Client.ClientWorldSession, "menu");
     }
 
     private bool OnPointer(KeyPress press)
@@ -294,42 +297,56 @@ internal sealed class ClientGesture : IDisposable
             if (_hold.Take(session, now) is { } target)
             {
                 _log.Info($"Hold countdown completed, session={session}.");
-                Dispatch(target, session);
+                Dispatch(target, session, "hold");
             }
         }
     }
 
-    private void Dispatch(MapClick target, uint session)
+    private void Dispatch(MapClick target, uint session, string method)
     {
-        if (_disposed || session == 0 || !Client.InGame || Client.ClientWorldSession != session) return;
+        var requestId = Guid.NewGuid().ToString("N");
+        _log.Info($"Activation id={requestId}, method={method}, world={target.Position}, screen={target.View.Screen}, session={session}.");
+        if (_disposed || session == 0 || !Client.InGame || Client.ClientWorldSession != session ||
+            !target.View.Screen.IsNone && target.View.Screen != Map.State.Handle)
+        {
+            _log.Info($"Request id={requestId} skipped before movement and close: stale world or map.");
+            return;
+        }
         const string action = EmbervaleTeleportMod.MoveActionId;
         if (_pendingSession == session)
         {
-            _log.Info($"Client dispatch refused for action={action}. Another request is pending.");
+            _log.Info($"Client dispatch id={requestId} refused for action={action}. Another request is pending.");
             Hud.Toast("Embervale Teleport: a request is already in progress.", ToastKind.Warning);
             return;
         }
         if (!Capabilities.Is("map.actions") || (!Client.IsHosting && !Network.ServerHasKiln))
         {
-            _log.Info($"Client dispatch refused for action={action}. {Capabilities.Why("map.actions")} Hosting={Client.IsHosting}, serverHasKiln={Network.ServerHasKiln}.");
+            _log.Info($"Client dispatch id={requestId} refused for action={action}. {Capabilities.Why("map.actions")} Hosting={Client.IsHosting}, serverHasKiln={Network.ServerHasKiln}.");
             Hud.Toast("Embervale Teleport: this session has no Kiln map-action server.", ToastKind.Warning);
             return;
         }
         _pendingSession = session;
-        var requestId = Guid.NewGuid().ToString("N");
         _trace?.Dispose();
         _trace = ClientPositionTrace.Start(_log, session, requestId);
         _log.Info($"Map selection id={requestId}, pixel={target.Pixel}, rect={target.View.WorldRect}, dimensions={target.View.WorldWidth}x{target.View.WorldDepth}, world={target.Position}.");
-        _ = Send(target, session, action, requestId);
+        var marker = target.OnGround && Map.GameMarkersAvailable ? target.View.GameMarker : null;
+        var hint = marker is null || !double.IsFinite(marker.Position.X) || !double.IsFinite(marker.Position.Z) ||
+            !double.IsFinite(marker.Position.Y) ? null : new MarkerHint(marker.MarkerId, marker.Position.X, marker.Position.Z, marker.Height);
+        _log.Info($"Marker snapshot id={requestId}, available={Map.GameMarkersAvailable}, nativeMarker={hint}, prefer={_config.Value.PreferNativeMarkerHeight}.");
+        if (_config.Value.CloseMapOnTeleport && !target.View.Screen.IsNone)
+            _close.Arm(requestId, session, target.View.Screen);
+        else _log.Info($"Map close id={requestId}, skipped (disabled or missing handle).");
+        var request = new TravelRequest(Guid.Parse(requestId), method, _config.Value.PreferNativeMarkerHeight ? hint : null);
+        _ = Send(target, session, action, requestId, System.Text.Json.JsonSerializer.Serialize(request));
     }
 
-    private async Task Send(MapClick target, uint session, string action, string requestId)
+    private async Task Send(MapClick target, uint session, string action, string requestId, string argument)
     {
         MapActionResult result;
         try
         {
             _log.Info($"MapActions.Run dispatch id={requestId}, action={action}, session={session}.");
-            result = await MapActions.Run(action, target, requestId).ConfigureAwait(false);
+            result = await MapActions.Run(action, target, argument).ConfigureAwait(false);
         }
         catch (Exception error)
         {
@@ -341,6 +358,9 @@ internal sealed class ClientGesture : IDisposable
         {
             lock (_gate)
             {
+                if (result.Ok) MovementAccepted(requestId);
+                else if (_close.Take(requestId, session).HasValue)
+                    _log.Info($"Map close id={requestId}, skipped after failed request.");
                 _trace?.ReplyReceived(requestId, Environment.TickCount64);
                 if (_pendingSession == session) _pendingSession = 0;
                 _log.Info($"MapActions.Run reply id={requestId}, status={result.Status}. {result.Reason ?? result.Message}");
@@ -351,6 +371,25 @@ internal sealed class ClientGesture : IDisposable
                 Hud.Toast($"Embervale Teleport: {message}", result.Ok ? ToastKind.Success : ToastKind.Warning);
             }
         });
+    }
+
+    internal void MovementAccepted(string id)
+    {
+        lock (_gate)
+        {
+            if (_disposed || !Client.InGame || _close.Take(id, Client.ClientWorldSession) is not { } screen) return;
+            _ = Close(id, screen);
+        }
+    }
+
+    private async Task Close(string id, MapScreen screen)
+    {
+        try
+        {
+            var result = await Map.Close(screen);
+            _log.Info($"Map close id={id}, screen={screen}, result={result}.");
+        }
+        catch (Exception error) { _log.Error(error, $"Map close id={id} failed."); }
     }
 
     public void Dispose()

@@ -400,13 +400,13 @@ var landingTick = 0;
 Task LandingTick() { landingTick++; return Task.CompletedTask; }
 TerrainRayReply FloorHit(TerrainRay r) => new(true, null, new(new(r.From.X, 761, r.From.Z), 2.5, 1, 0xff1c));
 var config = new EmbervaleTeleportServerConfig();
-Equal(LandingMode.Relaxed, config.LandingValidation, "server config default");
+Equal(LandingMode.Balanced, config.LandingValidation, "server config default");
 config.LandingValidation = (LandingMode)45;
-Equal(LandingMode.Relaxed, config.LandingValidation, "undefined mode falls back to Relaxed");
+Equal(LandingMode.Balanced, config.LandingValidation, "undefined mode falls back to Balanced");
 foreach (var mode in Enum.GetValues<LandingMode>())
 {
     config.LandingValidation = mode;
-    Equal(mode, config.LandingValidation, "valid server setting");
+    Equal(mode == LandingMode.Strict ? mode : LandingMode.Balanced, config.LandingValidation, "valid server setting");
     landingTick = 0;
     Task<LandingResult> ResolveLanding(Func<ColumnReading> read, Func<TerrainRay, TerrainRayReply> cast,
         double x = 7905.2, double z = 1591.6, int ticks = 70) =>
@@ -447,11 +447,10 @@ Equal("InsufficientClearance", LandingColumn.Surface(partial, 1, 5, 1, 760, 0.5,
     "four air cells do not satisfy strict clearance");
 Equal<double?>(760 + 128 / 255.0 * 0.5, LandingColumn.Surface(partial, 1, 5, 1, 760, 0.5, 2, 1).Y,
     "four clear cells and partial terrain fill satisfy relaxed clearance");
-foreach (var mode in new[] { LandingMode.Relaxed, LandingMode.Minimal })
 {
     int top = 700;
     ColumnReading Scan(ColumnReading band, Func<double, ColumnReading> patch) =>
-        LandingColumn.ReadCenter(mode, 0, ref top, (low, height) => band, patch);
+        LandingColumn.ReadCenter(0, ref top, (low, height) => band, patch);
     ColumnReading UnexpectedPatch(double _) => throw new Exception("unexpected footprint read");
     Equal(true, Scan(new(null, "WaitingForTiles", true), UnexpectedPatch).Retry, "wait for complete band");
     Equal(700, top, "never skip unknown band");
@@ -462,8 +461,53 @@ foreach (var mode in new[] { LandingMode.Relaxed, LandingMode.Minimal })
     Equal("TerrainVariation", Patch().Reason, "two-cell slope exceeds strict tolerance");
     Equal<double?>(761, Scan(new(761, "Measured"), _ => Patch(2, 1)).Y, "two-cell slope keeps measured center");
     footprint[9] = 0xff1c;
-    Equal(mode == LandingMode.Minimal ? "Measured" : "TerrainVariation",
+    Equal("TerrainVariation",
         Scan(new(761, "Measured"), _ => Patch(2, 1)).Reason, "steeper adjacent terrain");
     footprint[7] = footprint[9] = 0;
 }
+var close = new PendingMapClose<int>();
+close.Arm("hold", 10, 101);
+Equal<int?>(null, close.Take("other", 10), "unsolicited movement notice ignored");
+Equal<int?>(null, close.Take("hold", 11), "new world cannot consume old handle");
+Equal<int?>(101, close.Take("hold", 10), "delayed close always gets original generation");
+Equal<int?>(null, close.Take("hold", 10), "refusal or held-input completion cannot rearm close");
+close.Arm("menu", 12, 102);
+close.Take("menu", 12); // failed final reply discards the intent
+Equal<int?>(null, close.Take("menu", 12), "late movement notice after refusal does nothing");
+var clientConfig = new EmbervaleTeleportConfig();
+Equal(true, clientConfig.CloseMapOnTeleport && clientConfig.PreferNativeMarkerHeight, "client defaults");
+var marker = new MarkerHint(123, 11, 20, 761);
+var message = new TravelRequest(Guid.NewGuid(), "hold", marker);
+Equal(message, TravelRequest.Parse(System.Text.Json.JsonSerializer.Serialize(message)), "marker request round trip");
+Equal<TravelRequest?>(null, TravelRequest.Parse("{}"), "reject empty request");
+foreach (var (hint, valid, usable) in new (MarkerHint?, bool, bool)[] {
+    (null, false, false), (marker, true, true), (marker, false, true),
+    (marker with { Height = null }, false, false), (marker with { Height = 0 }, false, false),
+    (marker with { Height = double.NaN }, false, false), (marker with { X = 1000 }, false, false) })
+{
+    var calls = new List<(double X, double Z, double? Y)>();
+    var selection = await LandingColumn.Select(10, 20, hint, () => true, (x, z, y) => {
+        calls.Add((x,z,y));
+        return Task.FromResult(new LandingResult(y.HasValue && !valid ? null : new(x, 761, z), "test"));
+    }, _ => {});
+    Equal(valid ? "native-marker" : "click-terrain", selection.Source, "destination source");
+    Equal(usable && !valid ? 2 : 1, calls.Count, "bounded marker fallback");
+    Equal(valid ? (11d,20d,(double?)761) : (10d,20d,(double?)null), calls[^1], "fallback uses original click");
+}
+var castCount = 0;
+var finds = 0;
+Task<LandingResult> Retry(Func<double, TerrainPoint?> find, bool alwaysMiss = false) =>
+    LandingColumn.Resolve(LandingMode.Balanced, 10, 20, () => true, () => new(761, "Measured"),
+        ray => ++castCount == 1 || alwaysMiss ? new(true, null) :
+            new(true, null, new(new(10, 761, 20), ray.From.Y - 761, 1, 1)),
+        () => Task.CompletedTask, y => { finds++; return Task.FromResult(find(y)); });
+Equal("ConfirmedAfterFindGround", (await Retry(_ => new(10, 761, 20))).Reason, "short miss recovers only after another valid ray");
+Equal((2,1), (castCount,finds), "one helper, two rays");
+castCount = finds = 0;
+Equal("RayMiss", (await Retry(_ => new(10, 761, 20), true)).Reason, "second miss is terminal");
+Equal((2,1), (castCount,finds), "no repeated helper search");
+castCount = 0;
+Equal("InvalidFindGroundResult", (await Retry(y => new(10, y, 20))).Reason, "reject helper origin");
+castCount = 0;
+Equal("RayMiss / FindGroundUnresolved", (await Retry(_ => null)).Reason, "null helper cannot authorize travel");
 Console.WriteLine($"PASS: {passed} assertions (managed simulations, no native gameplay).");

@@ -1,6 +1,6 @@
 namespace EmbervaleTeleport;
 
-public enum LandingMode { Relaxed, Strict, Minimal }
+public enum LandingMode { Relaxed, Strict, Minimal, Balanced }
 
 internal readonly record struct ColumnReading(double? Y, string Reason, bool Retry = false);
 
@@ -45,7 +45,7 @@ internal static class LandingColumn
 
     // Read from the sky down. Only a completely resident, empty band permits
     // advancing the cursor. The first non-terrain obstacle ends the search.
-    internal static ColumnReading ReadCenter(LandingMode mode, int bottom, ref int top,
+    internal static ColumnReading ReadCenter(int bottom, ref int top,
         Func<int, int, ColumnReading> readBand, Func<double, ColumnReading> readPatch)
     {
         var low = Math.Max(bottom, top - BandCells);
@@ -55,31 +55,68 @@ internal static class LandingColumn
             top = low;
             return new(null, "ScanningColumn", true);
         }
-        if (center.Y is not { } y || mode == LandingMode.Minimal) return center;
+        if (center.Y is not { } y) return center;
         var footprint = readPatch(y);
         return footprint.Y.HasValue ? center : footprint;
     }
 
+    internal static async Task<(string Source, LandingResult Result)> Select(double x, double z, MarkerHint? marker,
+        Func<bool> active, Func<double, double, double?, Task<LandingResult>> resolve, Action<string> logMarker)
+    {
+        if (marker is not null)
+        {
+            if (marker.Usable(x, z) && active())
+            {
+                var result = await resolve(marker.X, marker.Z, marker.Height);
+                logMarker(result.Reason);
+                if (result.Point.HasValue) return ("native-marker", result);
+            }
+            else logMarker("Missing, invalid or distant marker height/position, or request inactive");
+        }
+        return ("click-terrain", active() ? await resolve(x, z, null) : new(null, "RequestInactive"));
+    }
+
     internal static async Task<LandingResult> Resolve(LandingMode mode, double x, double z, Func<bool> active,
-        Func<ColumnReading> read, Func<TerrainRay, TerrainRayReply> cast, Func<Task> nextTick)
+        Func<ColumnReading> read, Func<TerrainRay, TerrainRayReply> cast, Func<Task> nextTick,
+        Func<double, Task<TerrainPoint?>>? findGround = null)
     {
         if (!Preflight.InMap(x, z)) return new(null, "InvalidCoordinates");
         (double Column, TerrainHit Ray)? previous = null;
         var reason = "RequestInactive";
+        var reads = 0;
+        var rays = 0;
+        string? lastRayReason = null;
+        var usedFallback = false;
         while (active())
         {
+            if (++reads > 96) return new(null, $"ColumnLimit ({reason})");
             var column = read();
             reason = column.Reason;
             if (!column.Retry)
             {
                 if (column.Y is not { } y) return new(null, reason);
                 if (!double.IsFinite(y) || y is < 0 or > 1500) return new(null, "InvalidElevation");
-                var ray = new TerrainRay(new(x, y + 2.5, z), new(x, y - 1.5, z), 0);
+                var ray = new TerrainRay(new(x, y + (usedFallback ? 3.5 : 2.5), z), new(x, y - 1.5, z), 0);
                 if (!active()) return new(null, "RequestInactive");
+                if (++rays > 4) return new(null, $"RayLimit ({lastRayReason})");
                 var reply = cast(ray);
                 if (reply.Ok)
                 {
-                    if (reply.Hit is not { } hit) return new(null, "RayMiss");
+                    if (reply.Hit is not { } hit)
+                    {
+                        if (usedFallback || findGround is null) return new(null, "RayMiss");
+                        usedFallback = true;
+                        var fromY = y + 4;
+                        var alternate = await findGround(fromY);
+                        if (!active()) return new(null, "RequestInactive");
+                        if (alternate is not { } p) return new(null, "RayMiss / FindGroundUnresolved");
+                        if (!p.IsFinite || Math.Abs(p.X - x) > 0.1 || Math.Abs(p.Z - z) > 0.1 ||
+                            fromY - p.Y <= 0.1 || Math.Abs(p.Y - y) > 0.75)
+                            return new(null, "InvalidFindGroundResult");
+                        previous = null;
+                        await nextTick();
+                        continue;
+                    }
                     if (!hit.Position.IsFinite || !double.IsFinite(hit.Distance)) return new(null, "InvalidRayHit");
                     if (hit.Distance <= 0.1 || ray.From.Y - hit.Position.Y <= 0.1) return new(null, "OccupiedRayOrigin");
                     if (Math.Abs(hit.Position.X - x) > 0.1 || Math.Abs(hit.Position.Z - z) > 0.1 ||
@@ -89,7 +126,7 @@ internal static class LandingColumn
                     if (mode != LandingMode.Strict || previous is { } prior && Math.Abs(prior.Column - y) <= 0.25 &&
                         Math.Abs(prior.Ray.Position.Y - hit.Position.Y) <= 0.25 &&
                         prior.Ray.Material == hit.Material && prior.Ray.Voxel == hit.Voxel)
-                        return active() ? new(new(x, Math.Max(y, hit.Position.Y), z), "Confirmed") : new(null, "RequestInactive");
+                        return active() ? new(new(x, Math.Max(y, hit.Position.Y), z), usedFallback ? "ConfirmedAfterFindGround" : "Confirmed") : new(null, "RequestInactive");
                     reason = previous.HasValue ? "SuccessiveReadMismatch" : "AwaitingConfirmation";
                     previous = (y, hit);
                 }
@@ -102,6 +139,7 @@ internal static class LandingColumn
                 }
             }
             else previous = null;
+            if (!column.Retry) lastRayReason = reason;
             await nextTick();
         }
         return new(null, reason);
