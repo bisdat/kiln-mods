@@ -6,6 +6,18 @@ internal readonly record struct ColumnReading(double? Y, string Reason, bool Ret
 
 internal readonly record struct LandingResult(TerrainPoint? Point, string Reason);
 
+internal sealed class LandingBudget
+{
+    public int Reads, CompletedRays, Refusals, Helpers;
+    public int VoxelReads { get; private set; }
+    public bool TryReadArea()
+    {
+        if (VoxelReads >= 96) return false;
+        VoxelReads++;
+        return true;
+    }
+}
+
 internal static class LandingColumn
 {
     private const int MaxCompletedRays = 4;
@@ -80,21 +92,51 @@ internal static class LandingColumn
         return ("click-terrain", active() ? await resolve(x, z, null) : new(null, "RequestInactive"));
     }
 
+    internal static bool NearbyEligible(string reason) => reason is "BuildingMaterial" or
+        "MissingSupport" or "InsufficientClearance" or "TerrainVariation";
+
+    // A sparse 2.5 m lattice. Equal-distance offsets have a fixed tie order.
+    internal static IEnumerable<(double X, double Z)> Nearby(double x, double z, int radius)
+    {
+        if (radius <= 0) yield break;
+        var spacing = Math.Min(2.5, radius);
+        var steps = Math.Min(5, radius) / spacing;
+        for (int distanceSquared = 1; distanceSquared <= steps * steps; distanceSquared++)
+        for (int dx = -2; dx <= 2; dx++)
+        for (int dz = -2; dz <= 2; dz++)
+            if (dx * dx + dz * dz == distanceSquared && Preflight.InMap(x + dx * spacing, z + dz * spacing))
+                yield return (x + dx * spacing, z + dz * spacing);
+    }
+
+    internal static async Task<(LandingResult Result, int Examined)> SelectNearby(double x, double z, int radius,
+        LandingResult result, Func<bool> active, Func<Task> nextTick, Func<double, double, Task<LandingResult>> resolve)
+    {
+        var examined = 0;
+        foreach (var candidate in Nearby(x, z, radius))
+        {
+            if (result.Point.HasValue || !NearbyEligible(result.Reason) || !active()) break;
+            await nextTick();
+            if (!active()) return (new(null, "RequestInactive"), examined);
+            examined++;
+            result = await resolve(candidate.X, candidate.Z);
+        }
+        return (result, examined);
+    }
+
     internal static async Task<LandingResult> Resolve(LandingMode mode, double x, double z, Func<bool> active,
         Func<ColumnReading> read, Func<TerrainRay, TerrainRayReply> cast, Func<Task> nextTick,
-        Func<double, Task<TerrainPoint?>>? findGround = null)
+        Func<double, Task<TerrainPoint?>>? findGround = null, LandingBudget? budget = null)
     {
         if (!Preflight.InMap(x, z)) return new(null, "InvalidCoordinates");
         (double Column, TerrainHit Ray)? previous = null;
         var reason = "RequestInactive";
-        var reads = 0;
-        var completedRays = 0;
-        var transientRefusals = 0;
+        budget ??= new();
         string? lastRayReason = null;
         TerrainPoint? fallback = null;
         while (active())
         {
-            if (++reads > 96) return new(null, $"ColumnLimit ({reason})");
+            if (budget.Reads >= 96) return new(null, $"ColumnLimit ({reason})");
+            budget.Reads++;
             var column = read();
             reason = column.Reason;
             if (!column.Retry)
@@ -105,15 +147,17 @@ internal static class LandingColumn
                     return new(null, "FindGroundColumnMismatch");
                 var ray = new TerrainRay(new(x, y + (fallback.HasValue ? 3.5 : 2.5), z), new(x, y - 1.5, z), 0);
                 if (!active()) return new(null, "RequestInactive");
-                if (completedRays >= MaxCompletedRays) return new(null, $"RayLimit ({lastRayReason})");
+                if (budget.Refusals >= MaxTransientRefusals) return new(null, "TransientRayLimit");
+                if (budget.CompletedRays >= MaxCompletedRays) return new(null, $"RayLimit ({lastRayReason})");
                 var reply = cast(ray);
                 if (reply.Ok)
                 {
-                    completedRays++;
+                    budget.CompletedRays++;
                     if (reply.Hit is not { } hit)
                     {
-                        if (fallback.HasValue || findGround is null) return new(null, "RayMiss");
+                        if (fallback.HasValue || findGround is null || budget.Helpers >= 1) return new(null, "RayMiss");
                         var fromY = y + 4;
+                        budget.Helpers++;
                         var alternate = await findGround(fromY);
                         if (!active()) return new(null, "RequestInactive");
                         if (alternate is not { } p) return new(null, "RayMiss / FindGroundUnresolved");
@@ -146,7 +190,7 @@ internal static class LandingColumn
                     reason = reply.Reason ?? "RayRefused";
                     if (reason is not ("NotLoaded" or "BudgetExceeded" or "FrameBudget" or "WorldNotReady"))
                         return new(null, reason);
-                    if (++transientRefusals >= MaxTransientRefusals) return new(null, $"TransientRayLimit ({reason})");
+                    if (++budget.Refusals >= MaxTransientRefusals) return new(null, $"TransientRayLimit ({reason})");
                     previous = null;
                 }
             }

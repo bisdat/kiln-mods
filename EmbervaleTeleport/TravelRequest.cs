@@ -4,10 +4,14 @@ namespace EmbervaleTeleport;
 
 // The click position travels separately in Kiln's authenticated map action.
 // A marker is an untrusted hint from this click, never a server ground result.
-internal sealed record MarkerHint(uint Id, double X, double Z, double? Height)
+internal sealed record MarkerHint(uint Id, double X, double Z, double? Height, double Tolerance = 2)
 {
     internal bool Usable(double x, double z) => Preflight.InMap(X, Z) &&
-        Height is > 0 and <= 1500 && Math.Pow(X - x, 2) + Math.Pow(Z - z, 2) <= 4;
+        Height is > 0 and <= 1500 && Tolerance is > 0 and <= 24 &&
+        Math.Pow(X - x, 2) + Math.Pow(Z - z, 2) <= Tolerance * Tolerance;
+
+    internal static double SelectionRadius(double metresPerPixel) =>
+        double.IsFinite(metresPerPixel) && metresPerPixel > 0 ? Math.Clamp(14 * metresPerPixel, 2, 24) : 2;
 }
 
 internal sealed record TravelRequest(Guid Id, string Method, MarkerHint? Marker)
@@ -29,7 +33,7 @@ internal sealed record TravelRequest(Guid Id, string Method, MarkerHint? Marker)
         try
         {
             var request = JsonSerializer.Deserialize<TravelRequest>(argument);
-            return request is { Method: "menu" or "hold" } && request.Id != Guid.Empty ? request : null;
+            return request is { Method: "menu" or "hold" or "controller" } && request.Id != Guid.Empty ? request : null;
         }
         catch (JsonException) { return null; }
     }

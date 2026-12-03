@@ -247,8 +247,11 @@ public sealed class EmbervaleTeleportMod : Mod
             return MapActionResult.Fail("Server terrain or teleport service unavailable.");
         var nonce = travel.Id;
         var mode = _serverConfig.Value.LandingValidation;
-        var until = Environment.TickCount64 + Math.Min(6000, (long)request.TimeLeft.TotalMilliseconds - 3500);
-        bool Active() => current() && Environment.TickCount64 < until;
+        var radiusLimit = Math.Clamp(_serverConfig.Value.NearbyLandingRadius, 0, 5);
+        var budget = new LandingBudget();
+        var started = Environment.TickCount64;
+        var until = started + Math.Min(6000, (long)request.TimeLeft.TotalMilliseconds - 3500);
+        bool Active() => current() && Environment.TickCount64 < until && Teleport.Available && Capabilities.Is("build.read") && Capabilities.Is("kiln.build");
         var x = request.Position.X;
         var z = request.Position.Z;
         Context.Log.Info($"Resolve id={nonce:N}, method={travel.Method}, click=({x},{z}), marker={travel.Marker}, mode={mode}, remaining={request.TimeLeft.TotalMilliseconds:F0}ms.");
@@ -267,6 +270,7 @@ public sealed class EmbervaleTeleportMod : Mod
             ColumnReading Read(CellBox area, double clearance, double variation)
             {
                 if (!Inside(area)) return new(null, "OutsideGrid");
+                if (!budget.TryReadArea()) return new(null, "VoxelReadLimit");
                 if (!Build.IsLoaded(area))
                 {
                     nextRead = Environment.TickCount64 + 75;
@@ -288,7 +292,7 @@ public sealed class EmbervaleTeleportMod : Mod
             var top = full.End.Y;
             ColumnReading ReadLanding()
             {
-                var column = strict ? Read(full, 2.5, 0.5) : markerY is { } hint ? Patch(hint) :
+                var column = strict ? Read(full, 2.5, 0.5) : markerY is { } hint && Math.Pow(targetX - x, 2) + Math.Pow(targetZ - z, 2) <= 4 ? Patch(hint) :
                     LandingColumn.ReadCenter(full.Y, ref top,
                         (low, height) => Read(full with { Y = low, SizeY = height }, 0, 0), Patch);
                 return markerY.HasValue && column.Y.HasValue && Math.Abs(column.Y.Value - markerY.Value) > 0.75
@@ -318,17 +322,27 @@ public sealed class EmbervaleTeleportMod : Mod
                 do { await Context.Scheduler.NextTick(); }
                 while (WithinBudget() && Environment.TickCount64 < nextRead);
             }
-            return await LandingColumn.Resolve(mode, targetX, targetZ, WithinBudget, ReadLanding, Query, NextRead, FindGround);
+            return await LandingColumn.Resolve(mode, targetX, targetZ, WithinBudget, ReadLanding, Query, NextRead, FindGround, budget);
         }
 
         var (source, landing) = await LandingColumn.Select(x, z, travel.Marker, Active, ResolveAt,
             reason => Context.Log.Info($"Native marker id={nonce:N}, marker={travel.Marker?.Id}, result={reason}."));
+        var direct = landing.Reason;
+        var nearby = await LandingColumn.SelectNearby(x, z, radiusLimit, landing, Active,
+            async () => await Context.Scheduler.NextTick(), (cx, cz) => ResolveAt(cx, cz, null));
+        var examined = nearby.Examined;
+        landing = nearby.Result;
+        if (examined > 0 && landing.Point.HasValue) source = "nearby-terrain";
+        var displacement = landing.Point is { } selected
+            ? Math.Sqrt(Math.Pow(selected.X - x, 2) + Math.Pow(selected.Z - z, 2)) : double.NaN;
+        Context.Log.Info($"Selection id={nonce:N}, requested=({x},{z}), direct={direct}, nearbyCandidates={examined}, radius={radiusLimit}, displacement={displacement:F2}m, readIterations={budget.Reads}/96, voxelAreas={budget.VoxelReads}/96, completedRays={budget.CompletedRays}/4, refusals={budget.Refusals}/8, helpers={budget.Helpers}/1, elapsed={Environment.TickCount64-started}/{until-started}ms.");
         Context.Log.Info($"Landing id={nonce:N}, source={source}, mode={mode}, reason={landing.Reason}, surface={landing.Point}.");
         if (landing.Point is not { } surface)
         {
             if (!current()) return MapActionResult.Refuse("Landing request lost its session, permission or service.");
             if (Environment.TickCount64 >= until)
                 return MapActionResult.Refuse($"Landing timed out ({landing.Reason}).");
+            if (examined > 0) return MapActionResult.Refuse("No safe nearby landing was confirmed.");
             return MapActionResult.Refuse(landing.Reason switch
             {
                 "BuildingMaterial" => "A building occupies the landing area.",
@@ -341,7 +355,9 @@ public sealed class EmbervaleTeleportMod : Mod
             });
         }
         if (!Active() || !Teleport.Available) return MapActionResult.Refuse("Landing request expired or unavailable.");
-        return await MoveAndObserve(request, TeleportMovement.Destination(surface), nonce, current, uncertain);
+        var outcome = await MoveAndObserve(request, TeleportMovement.Destination(surface), nonce, current, uncertain);
+        return outcome.Ok && source == "nearby-terrain"
+            ? MapActionResult.Done($"Landed on nearby terrain ({displacement:F1} m away).") : outcome;
     }
 
     private async Task<MapActionResult> MoveAndObserve(MapActionRequest request, TerrainPoint destination, Guid nonce, Func<bool> current, Action<bool> uncertain)

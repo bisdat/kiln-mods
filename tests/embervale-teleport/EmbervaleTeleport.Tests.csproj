@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../EmbervaleTeleport/ControllerAim.cs" Link="ControllerAim.cs" />
     <Compile Include="../../EmbervaleTeleport/HoldCountdown.cs" Link="HoldCountdown.cs" />
     <Compile Include="../../EmbervaleTeleport/TravelRequest.cs" Link="TravelRequest.cs" />
     <Compile Include="../../EmbervaleTeleport/MapTarget.cs" Link="MapTarget.cs" />

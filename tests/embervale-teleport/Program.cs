@@ -1,5 +1,6 @@
 using System.Numerics;
 using EmbervaleTeleport;
+using Kiln;
 
 var passed = 0;
 
@@ -561,4 +562,111 @@ Equal("This action requires Embervale Teleport 0.1.7 on the server.",
     TravelRequest.RefusalMessage($"this server has no map action embervale-teleport:{TravelRequest.Action} (is the mod installed on it?)"),
     "0.1.6 server has no current action");
 Equal("only an admin may do this", TravelRequest.RefusalMessage("only an admin may do this"), "preserve host denials");
+var reportMarker = new MarkerHint(0, 8019.75, 1561.25, 764, MarkerHint.SelectionRadius(10240 / 5461.335));
+Equal(true, reportMarker.Usable(8034.9768, 1576.2335), "reported native hover at wide zoom");
+Equal(false, (reportMarker with { Tolerance = MarkerHint.SelectionRadius(0.2) }).Usable(8034.9768, 1576.2335), "same world offset outside close zoom icon");
+Equal(false, (reportMarker with { Tolerance = 90 }).Usable(8034, 1576), "forged tolerance");
+Equal(false, reportMarker.Usable(8044, 1561), "hard server limit");
+Equal(2d, MarkerHint.SelectionRadius(double.NaN), "invalid scale");
+var offsets = LandingColumn.Nearby(100,100,500).ToArray();
+Equal(12, offsets.Length, "hard maximum radius");
+Equal(0, LandingColumn.Nearby(100,100,0).Count(), "disabled search");
+var distances = offsets.Select(p => Math.Pow(p.X-100, 2) + Math.Pow(p.Z-100, 2)).ToArray();
+Equal(true, distances.SequenceEqual(distances.Order()) && distances.Max() == 25, "nearest first within five metres");
+foreach (var reason in new[] {"BuildingMaterial","MissingSupport","InsufficientClearance","TerrainVariation"})
+{
+    var nearby = await LandingColumn.SelectNearby(100,100,5,new(null, reason), () => true,
+        () => Task.CompletedTask, (x,z) => Task.FromResult(x == offsets[2].X && z == offsets[2].Z
+            ? new LandingResult(new(x,100,z),"Confirmed") : new(null,reason)));
+    Equal(3, nearby.Examined, "first safe candidate");
+    Equal(new TerrainPoint(offsets[2].X,100,offsets[2].Z),nearby.Result.Point!.Value, "selected nearest validated ground");
+}
+foreach (var reason in new[] {"RequestInactive","WaitingForTiles","RayElevationMismatch","FindGroundColumnMismatch","TerrainReadUnavailable","InvalidCoordinates"})
+{
+    var none = await LandingColumn.SelectNearby(100,100,5,new(null,reason), () => true,
+        () => throw new Exception("unexpected scheduling"), (x,z) => throw new Exception("unexpected search"));
+    Equal(0,none.Examined,reason);
+}
+bool live = true;
+var lost = await LandingColumn.SelectNearby(100,100,5,new(null,"BuildingMaterial"), () => live,
+    () => { live = false; return Task.CompletedTask; }, (x,z) => throw new Exception("stale lookup"));
+Equal("RequestInactive",lost.Result.Reason,"world change between candidates");
+var allBlocked = await LandingColumn.SelectNearby(100,100,5,new(null,"BuildingMaterial"), () => true,
+    () => Task.CompletedTask, (x,z) => Task.FromResult(new LandingResult(null,"BuildingMaterial")));
+Equal((12,false),(allBlocked.Examined,allBlocked.Result.Point.HasValue),"large roof has no confirmed nearby terrain");
+var shared = new LandingBudget { Reads = 95 };
+Task<LandingResult> LastRead() => LandingColumn.Resolve(LandingMode.Balanced, 10, 20, () => true,
+    () => new(null,"BuildingMaterial"), _ => throw new Exception("unexpected cast"), () => Task.CompletedTask, budget: shared);
+Equal("BuildingMaterial",(await LastRead()).Reason,"last allowed read");
+Equal(true,(await LastRead()).Reason.StartsWith("ColumnLimit"),"new candidate shares previous read budget");
+Equal(96,shared.Reads,"no extra read");
+
+long padClock = 100;
+using (var aim = new ControllerAim("Pad:LB+LS",true,new Logger(), () => padClock))
+{
+    var primary = new KeyPress(0x206,KeyMods.PadLB);
+    var buttons = PadButtons.LB | PadButtons.LS;
+    void Frame()
+    {
+        PadInput.State = new(true,buttons,(ulong)padClock);
+        Ui.Render();
+    }
+    bool Press(KeyPress input) => KeyInput.Handler!(input);
+    Frame();
+    Equal(false,Press(primary with { Mods = 0 }),"unrelated chord passes through");
+    Equal(false,Press(new(0x01)),"mouse press passes through");
+    Equal(true,Press(primary),"configured chord owns only activating stick");
+    Equal(false,Press(primary with { Owned = true, Repeat = true }),"held repeat");
+    var startingView = Map.View;
+    Map.View = new MapView { Visible = new(100,100,600,400) };
+    for (int i = 0; i < 9; i++)
+    {
+        padClock += 100;
+        Frame();
+        Equal(false,aim.Take(1,padClock).HasValue,"countdown still active");
+    }
+    padClock += 100;
+    Frame();
+    var target = aim.Take(1,padClock)!.Value;
+    Equal(new Vector2(410,300), target.Target.Pixel,"initiating visible centre inside client window");
+    Equal(new WorldPosition(820,0,600), target.Target.Position,"projected aim independent of mouse");
+    Equal(startingView,target.Target.View,"initiating projection retained");
+    Equal(false,aim.Take(1,padClock).HasValue,"single controller dispatch");
+    foreach (var cancel in new[] {"release","B","closed","changed screen","session","ownership","popup","capture"})
+    {
+        Map.IsOpen = true;
+        Map.State = (false,new(1));
+        PadInput.Owner = true;
+        Ui.Screens.Current.PopupOpen = false;
+        Frame();
+        Equal(true,Press(primary),"start "+cancel);
+        padClock++;
+        Frame();
+        switch(cancel)
+        {
+            case "release": Press(primary with { Down=false,Owned=true }); break;
+            case "B": Equal(true,Press(new(0x20d)),"B consumed during countdown"); break;
+            case "closed": Map.IsOpen=false; break;
+            case "changed screen": Map.State=(false,new(2)); break;
+            case "ownership": PadInput.Owner=false; break;
+            case "popup": Ui.Screens.Current.PopupOpen=true; break;
+            case "capture": Ui.Render(true); break;
+        }
+        Equal(false,aim.Take(cancel == "session" ? 2u : 1u,padClock).HasValue,"cancel before dispatch "+cancel);
+        Equal(false,Press(new(0x20d)), "normal B after "+cancel);
+    }
+    Map.IsOpen=false;
+    Equal(false,Press(primary),"gameplay input never consumed");
+}
+var defaults = new EmbervaleTeleportConfig();
+Equal(false,defaults.RebindNativeMenu,"default gives every right-click to the game");
+Equal("Shift",defaults.MouseModifier,"default keyboard modifier");
+Equal("Pad:RS",defaults.ControllerActivation,"default stick click");
+Equal(true,defaults.CloseMapOnTeleport,"default native close");
+Equal(5,new EmbervaleTeleportServerConfig().NearbyLandingRadius,"default search radius");
+Equal(4,LandingColumn.Nearby(10,10,1).Count(),"one metre search stays inside radius");
+var areaBudget = new LandingBudget();
+for (int i = 0; i < 96; i++) Equal(true,areaBudget.TryReadArea(),"available voxel area");
+Equal(false,areaBudget.TryReadArea(),"footprint shares the limit with centre reads");
+Equal(96,areaBudget.VoxelReads,"no extra voxel reads after cap");
 Console.WriteLine($"PASS: {passed} assertions (managed simulations, no native gameplay).");

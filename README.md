@@ -66,7 +66,7 @@ Requires **Kiln 0.2.0-dev.29.15+** on the hosting server and on the client viewi
 
 ## Embervale Teleport — v0.1.7 review candidate
 
-Choose **Teleport here** or hold Shift + left mouse for one second. The host validates
+Hold Shift + left mouse on the map, or pan the controller teleport square over a destination and hold the right stick button for one second. The host validates
 the landing, checks administrator permission and observes arrival. Clients can prefer
 a native marker's recorded height and close the initiating map after movement.
 The host selects Balanced (default) or Strict. Built for Kiln dev.32.12 / API 0.2.40.

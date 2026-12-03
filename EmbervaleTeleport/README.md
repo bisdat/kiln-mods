@@ -2,13 +2,15 @@
 
 Administrator travel from the Enshrouded world map. Requires Kiln 0.2.0-dev.32.12 / API 0.2.40. Import `embervale-teleport-0.1.7.zip` into Kiln Library with the game stopped. Select 0.1.7 on the host and client to use the native marker and map-close features. Retain the gameplay-accepted 0.1.6 package in the Library for rollback.
 
-Choose **Teleport here** from the ground context menu, or hold **Shift + left mouse** for one second. Releasing either input early, pressing Escape, closing the map or losing focus cancels the countdown. Panning and zooming retain their normal controls. Each completed activation submits one admin-checked request. Stay still during the three-second arrival check.
+**Mouse:** Right-click for the game's normal marker, waypoint and ping actions. To teleport, point at the destination and hold **Shift + left mouse** for one second. Release early or press Escape to cancel.
+
+**Controller:** Pan the map until the small square labelled **Teleport** sits over your destination. Press the right stick **in** (R3), hold for one second, then release. Release early or press **B** during the countdown to cancel. You can aim the square at a visible marker or empty ground. Kiln exposes mouse hover identity only, so controller aim selects ground coordinates. The square shows the location captured when you started holding. Stay still for three seconds after moving.
 
 ## Multiplayer compatibility
 
 | Client | Server | Expected behaviour |
 |---|---|---|
-| 0.1.7 | 0.1.7 | Both gestures use the versioned movement action, marker validation and optional native map close. |
+| 0.1.7 | 0.1.7 | Install the revised ZIP on both sides for controller requests. All gestures use the versioned movement action, marker validation and optional native map close. |
 | 0.1.6 | 0.1.7 | The host accepts the legacy GUID-only action and validates the clicked ground with its own policy. The client closes the map manually. |
 | 0.1.7 | 0.1.6 | Kiln rejects the unknown action before movement. The client asks for server version 0.1.7 and leaves the map open. There is no second request. |
 | Mod absent | 0.1.7 | The client mod is optional. The player can join without its teleport gestures. |
@@ -17,18 +19,22 @@ Both supported movement paths share the server's administrator, session, replay,
 
 ## Configuration
 
-Kiln manages the following entries in the active profile. The client samples its preferences at dispatch. The host snapshots its validation policy per request.
+Kiln manages the following entries in the active profile. Restart the mod for entries marked restart. Other changes apply to subsequent requests when Kiln reloads the config. The host snapshots its validation policy per request.
 
 | File | JSON key | Default | Effect |
 |---|---|---|---|
 | embervale-teleport-client.json | `closeMapOnTeleport` | true | Close the captured screen after the host verifies the native move and immediate server position. Kiln waits up to five seconds for button release. A refusal is logged and consumes the close attempt. |
-| embervale-teleport-client.json | `preferNativeMarkerHeight` | true | Try the game marker in the initiating click snapshot. A missing height, unsuitable landing or marker more than 2 m from the click falls back to the clicked X/Z. Kiln-added markers remain outside the ground action. |
+| embervale-teleport-client.json | `preferNativeMarkerHeight` | true | Try the game marker in the initiating click snapshot. A missing height, unsuitable landing or marker outside the projection tolerance (maximum 24 m) falls back to the clicked X/Z. Kiln-added markers remain outside the ground action. |
 | embervale-teleport-client.json | `allowUnclippedMapTargets` | true | Accept clicks inside the map projection and client window when the visible clip is unavailable. Requires mod restart. |
 | embervale-teleport-server.json | `landingValidation` | Balanced | Choose Balanced or Strict below. Existing Relaxed and Minimal configuration values both load as Balanced. |
+| embervale-teleport-client.json | `controllerActivation` | Pad:RS | Restart. Kiln chord ending in RS or LS (stick click), optionally with LB, RB, LT or RT modifiers, e.g. Pad:LB+LS. Off or an invalid chord disables it. Requires an XInput controller, including Steam Input in XInput mode. |
+| embervale-teleport-client.json | `mouseModifier` | Shift | Restart. Shift, Ctrl or Alt plus left mouse. Unknown values use Shift. |
+| embervale-teleport-client.json | `rebindNativeMenu` | false | Restart. True puts **Teleport here** on plain right-click and moves the game's menu to **Shift + right-click**. Plain right-drag then belongs to the popup. Left-drag pans. Other mods can override the native binding. |
+| embervale-teleport-server.json | `nearbyLandingRadius` | 5 | Integer metres, clamped to 0–5 by the host. Zero disables nearby landing. |
 
 | Host check | Balanced | Strict |
 |---|---|---|
-| Terrain footprint | Center column from sky in bands of 256 cells, then patch of ±½ cell. For a native height hint, measure the local patch directly. | Entire column from sky over X/Z ±0.4 m, including marker candidates. |
+| Terrain footprint | Center column from sky in bands of 256 cells, then patch of ±½ cell. For hints within 2 m, measure the local patch directly. More distant markers also require the sky-down scan. | Entire column from sky over X/Z ±0.4 m, including marker candidates. |
 | Minimum overhead clearance across footprint | 2 m | 2.5 m |
 | Maximum height variation | Two cells (1 m at 0.5 m/cell) | 0.5 m |
 | Ray confirmation | One geometrically valid crossing agreeing with terrain within 0.75 m | Two on separate ticks. Both column and ray elevations must repeat within 0.25 m, with identical material and voxel. |
@@ -37,14 +43,16 @@ A marker is a height hint. The host checks its footprint, requires measured terr
 
 ## Gameplay acceptance and rollback
 
-1. On a local host, test the same open terrain by menu and hold. Confirm one move per activation, countdown cancellation on early release, and normal pan/zoom. Turn automatic closing off and repeat.
-2. Keep the button held through arrival, then release. Repeat holding longer than five seconds. Close and reopen the map while waiting. Verify the old request never closes the reopened map or repeats a move.
-3. Test a native pin with a recorded height, one without, a pin above unsuitable terrain, a Kiln-added marker, and ordinary empty ground. Match the selected source and final coordinates to the click in kiln.log. Repeat with marker preference off.
-4. Try the same locations in Balanced and Strict, including flat, uneven, obstructed and unloaded terrain. Record attempts and outcomes per mode. For denied or unvalidated travel, verify the map stays open. Remain still for three seconds after movement and check for rollback.
-5. Repeat on a joined admin client and a non-admin. Change world or disconnect while pending. Verify permissions, feedback, map identity, compatibility with the other eight accepted mods, and the absence of duplicate movement.
-6. To roll back, stop the session, select the retained 0.1.6 version on the host and participating clients, and restore the prior server mode if edited.
+1. Right-click the map and choose **Create Marker**. Try **Send Ping**, **Set Waypoint**, selecting a marker and right-dragging to pan. Repeat marker creation using only the controller and the game's normal map prompts.
+2. Hold Shift + left mouse on empty terrain for one second. Repeat across the map. Expect one move and the original map to close after arrival. Release early on another attempt. Expect to stay in place with the map open.
+3. For the optional **Teleport here** menu, enable `rebindNativeMenu`, restart and try plain right-click. Confirm Shift + right-click still offers the native actions. Restore the default to use normal right-click again.
+4. Using only the controller, pan the teleport square over visible open terrain. Hold R3 until the countdown finishes, then release. Repeat with early release and with B halfway through. The cancelled attempts should leave you in place on the same map. Verify panning, zooming, marker selection, waypoints, ping, normal map closing and gameplay buttons.
+5. At two zoom levels, point at the edge of a native marker on open terrain and use the mouse hold. Try a building-associated marker near its edge, then the middle of a broad roof. A valid exact landing takes priority. An obstructed click may put you on checked terrain up to 5 m away with a nearby-landing message. If the search fails, expect a refusal and an open map. Direct constructed landings are unsupported. With the controller, visually place the square at the pin and repeat.
+6. Repeat flat, uneven and obstructed destinations in Balanced and Strict. Set the host radius to zero and repeat the obstruction. Turn off `closeMapOnTeleport` on the client and confirm successful travel leaves the map open. Restore your settings.
+7. With closing enabled, close and reopen the map during a submitted request. The replacement map must stay open. Try holding the controller activation through arrival, then release within five seconds. A longer hold leaves the map open. Check for a single move, normal controls and sustained arrival.
+8. In joined play, repeat as admin and non-admin, and check the version combinations above. A denial leaves the player and map in place. No developer commands are needed.
 
-The request ID links client selection, server terrain and ray evidence, movement, arrival and map-close results in kiln.log. The optional administrator command `/embervale-preflight` performs a separate read-only diagnostic at the player's current position. For fallback investigation enable debug-level logging to retain Kiln's own null-result reason.
+The previous candidate passed mouse menu and hold travel, ordinary and long-distance terrain, automatic closure, open-map failure handling and single movement. Building-marker travel, native mouse marker creation and controller travel failed that build. The revised candidate requires fresh gameplay acceptance, including cancellation, general marker travel, Strict, disabled closure and mixed-version sessions. For rollback, stop the game and select the retained 0.1.6 Library package on the host and participating clients.
 
 ## Build and verification
 
