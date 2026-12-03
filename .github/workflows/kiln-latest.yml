@@ -2,7 +2,7 @@ name: Follow latest Kiln development release
 
 # One daily SDK-compatibility check; per-mod workflows handle ordinary source
 # changes. Runtime/launcher-only upstream patches have no SDK to test.
-# Full eight-mod checks run on a new SDK, compatible tooling PRs, or manual force.
+# Full nine-mod checks run on a new SDK, compatible tooling PRs, or manual force.
 on:
   push:
     branches: [main]
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Rebuild all eight mods even if this SDK release already passed
+        description: Rebuild all nine mods even if this SDK release already passed
         type: boolean
         default: false
 
@@ -81,7 +81,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .kiln-release-success.txt
-          key: kiln-sdk-verified-all8-v1-${{ steps.release.outputs.sdk_fingerprint }}
+          key: kiln-sdk-verified-all9-v1-${{ steps.release.outputs.sdk_fingerprint }}
           lookup-only: true
 
       - name: Build on compatibility PR, new SDK, or force
@@ -94,7 +94,7 @@ jobs:
             echo 'build=true' >> "$GITHUB_OUTPUT"
           else
             echo 'build=false' >> "$GITHUB_OUTPUT"
-            echo 'This Kiln SDK release already passed the eight-mod compatibility checks.'
+            echo 'This Kiln SDK release already passed the nine-mod compatibility checks.'
           fi
 
   package:
@@ -104,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mod: [SurvivalQoL, EndlessChests, NoClipToggle, BaseStationMagicStorage, GemForgeStorage, BaseCleanup, EmbervaleTeleport]
+        mod: [SurvivalQoL, EndlessChests, NoClipToggle, BaseStationMagicStorage, GemForgeStorage, BaseCleanup, EmbervaleTeleport, SurvivorWarehouseDiagnostic]
     runs-on: ubuntu-24.04
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -144,6 +144,9 @@ jobs:
             GemForgeStorage)
               python3 -m unittest discover -s tests/gemforge-storage -p 'test_*.py' -v
               ;;
+            SurvivorWarehouseDiagnostic)
+              python3 -m unittest discover -s tests/survivor-warehouse-diagnostic -p test_dispatch.py -v
+              ;;
             EmbervaleTeleport)
               dotnet run --project tests/embervale-teleport -c Release
               ;;
@@ -159,7 +162,7 @@ jobs:
 
       - name: Verify Embervale Teleport package against the selected SDK
         if: matrix.mod == 'EmbervaleTeleport'
-        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.5.zip --sdk-version "$KILN_SDK_VERSION"
+        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-*.zip --sdk-version "$KILN_SDK_VERSION"
 
       - name: Verify Endless Chests canonical identities against exact Kiln SDK
         if: matrix.mod == 'EndlessChests'
@@ -228,7 +231,7 @@ jobs:
         with:
           ref: ${{ needs.check.outputs.source_sha }}
 
-      - name: Download all seven completed, verified SDK packages
+      - name: Download verified SDK build artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: kiln-${{ needs.check.outputs.release_version }}-*
@@ -334,10 +337,10 @@ jobs:
           body: |
             Automated compatibility build for **official Kiln ${{ needs.check.outputs.release_tag }}**.
 
-            - **Mods built:** Survival QoL, Endless Chests, NoClip Toggle, Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup and Embervale Teleport. Enhanced Fishing Rod passed its separate data-only packaging check (workflow artifact only). BuildingToolsKiln and Rubble Remover are retired.
+            - **Mods built:** Survival QoL, Endless Chests, NoClip Toggle, Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup and Embervale Teleport. Survivor Crafting Warehouse was checked as a candidate artifact. Enhanced Fishing Rod passed its separate data-only packaging check (workflow artifact only). BuildingToolsKiln and Rubble Remover are retired.
             - **SDK fingerprint:** ${{ needs.check.outputs.sdk_fingerprint }}
             - **Mod source:** ${{ needs.check.outputs.source_sha }}
-            - **Checks:** release tag matches its published Git commit, official NuGet checksums verified, all seven managed builds and contract tests passed; data-only packaging checks passed. Endless Chests canonical JSON item IDs and the 100 audited repairs were validated against this exact Kiln source.
+            - **Checks:** release tag matches its published Git commit, official NuGet checksums verified, all eight managed builds and contract tests passed; data-only packaging checks passed. Endless Chests canonical JSON item IDs and the 100 audited repairs were validated against this exact Kiln source.
             - **Provenance:** separate kiln-sdk-provenance-<mod>.json per mod, including the exact Kiln release, Git SHA and official SDK hashes.
 
             These are development compatibility prereleases, **not stable mod version upgrades or in-game acceptance**. Install manually through Kiln Library and back up saves before testing.
@@ -353,4 +356,4 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: .kiln-release-success.txt
-          key: kiln-sdk-verified-all8-v1-${{ needs.check.outputs.sdk_fingerprint }}
+          key: kiln-sdk-verified-all9-v1-${{ needs.check.outputs.sdk_fingerprint }}

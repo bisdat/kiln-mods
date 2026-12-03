@@ -1,0 +1,19 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.32.11">
+  <PropertyGroup>
+    <KilnModId>survivor-warehouse-diagnostic</KilnModId>
+    <KilnModName>Survivor Crafting Warehouse</KilnModName>
+    <Version>0.1.0-dev.9</Version>
+    <KilnApiVersion>0.2.39</KilnApiVersion>
+    <Authors>bisdat</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Access rescued primary survivors through their native crafting menus.</Description>
+    <KilnSide>both</KilnSide>
+    <KilnClients>mod</KilnClients>
+    <KilnServices>Blocks;Chat;Client;Combat;Content;Creatures;Gameplay;Items;Network;Players;Quests;Saves;Ui;World</KilnServices>
+    <KilnGameIds>None</KilnGameIds>
+  </PropertyGroup>
+  <ItemGroup>
+    <KilnDependency Include="kiln" Version="&gt;=0.2.0-dev.32.11" />
+    <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

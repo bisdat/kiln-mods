@@ -1,0 +1,83 @@
+"""Manage this diagnostic candidate in an explicitly selected loose-mod directory."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import zipfile
+
+MOD = "survivor-warehouse-diagnostic"
+VERSION = "0.1.0-dev.9"
+ARCHIVE = f"{MOD}-{VERSION}.zip"
+MEMBERS = {"kiln.mod.json", "SurvivorWarehouseDiagnostic.dll", "SurvivorWarehouseDiagnostic.pdb", "LICENSE"}
+
+
+def read_candidate(folder):
+    archive = folder / ARCHIVE
+    expected, filename = (folder / "SHA256SUMS").read_text().strip().split()
+    if filename != ARCHIVE or hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+        raise ValueError("candidate ZIP checksum mismatch")
+    with zipfile.ZipFile(archive) as z:
+        names = z.namelist()
+        if len(names) != len(MEMBERS) or set(names) != {f"{MOD}/{m}" for m in MEMBERS}:
+            raise ValueError("unexpected ZIP contents")
+        files = {m: z.read(f"{MOD}/{m}") for m in MEMBERS}
+    manifest = json.loads(files["kiln.mod.json"])
+    for key, value in {"id": MOD, "version": VERSION, "apiVersion": "0.2.39",
+                       "dependencies": {"kiln": ">=0.2.0-dev.32.11"},
+                       "entryAssembly": "SurvivorWarehouseDiagnostic.dll", "side": "both", "clients": "mod"}.items():
+        if manifest.get(key) != value:
+            raise ValueError(f"unexpected manifest {key}")
+    return files
+
+
+def verify_installed(target, files):
+    if target.is_symlink() or not target.is_dir() or {p.name for p in target.iterdir()} != MEMBERS:
+        raise ValueError(f"missing or unexpected installation contents in {target}")
+    for name, data in files.items():
+        entry = target / name
+        if entry.is_symlink() or not entry.is_file() or entry.read_bytes() != data:
+            raise ValueError(f"installed file differs: {entry}")
+
+
+def manage(op, folder, mods):
+    files = read_candidate(folder)
+    if mods is None:
+        if op != "verify":
+            raise ValueError("supply the existing loose-mods directory")
+        return
+    if not mods.is_absolute() or not mods.is_dir() or mods.is_symlink():
+        raise ValueError("supply an absolute path to an existing mods directory")
+    target = mods / MOD
+    fd = os.open(mods, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if op == "install" and not os.path.lexists(target):
+            with tempfile.TemporaryDirectory(dir=mods, prefix=".scwd-stage-") as tmp:
+                stage = Path(tmp) / MOD
+                stage.mkdir()
+                for name, data in files.items():
+                    (stage / name).write_bytes(data)
+                verify_installed(stage, files)
+                stage.rename(target)
+        else:
+            verify_installed(target, files)
+            if op == "uninstall":
+                # Move the verified unit out of the loader path before removing its files.
+                with tempfile.TemporaryDirectory(dir=mods, prefix=".scwd-remove-") as tmp:
+                    target.rename(Path(tmp) / MOD)
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    try:
+        op, *args = sys.argv[1:]
+        if op not in {"install", "verify", "uninstall"} or len(args) > 1:
+            raise ValueError("usage: install|verify|uninstall [absolute-mods-directory]")
+        manage(op, Path(__file__).resolve().parent, Path(args[0]) if args else None)
+        print(f"{op} OK: {ARCHIVE}")
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        sys.exit(str(exc))
