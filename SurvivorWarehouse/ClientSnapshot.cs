@@ -1,6 +1,6 @@
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 internal sealed record ClientSnapshot(string Status, string Identity, string? Refusal, uint? Generation = null)
 {
@@ -15,7 +15,7 @@ internal sealed record ClientSnapshot(string Status, string Identity, string? Re
     public static KilnTask<ClientSnapshot> Dispatch(KilnTasks tasks, Notice m)
     {
         if (!Capabilities.Is("tasks.pool")) throw new InvalidOperationException("Kiln task pool unavailable.");
-        return tasks.Run("Read diagnostic survivor", ctx => Task.FromResult(ReadClientWorld(ctx, m)));
+        return tasks.Run("Read Warehouse survivor", ctx => Task.FromResult(ReadClientWorld(ctx, m)));
     }
 
     // Only called by KilnTasks.Run. WorldConcurrent checks the actual calling context on hosts as well as joined clients.

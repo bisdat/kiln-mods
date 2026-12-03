@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 // Ui.Frame and the client UI tick have separate clocks. Only fresh overlay frames after Hide count.
 internal sealed class Presentation

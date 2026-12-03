@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../SurvivorWarehouseDiagnostic/*.cs" />
+    <Compile Include="../../SurvivorWarehouse/*.cs" />
     <None Update="dev3-assistants.tsv" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Kiln.Api" Version="$(WarehouseTestSdk)" GeneratePathProperty="true" />
     <!-- The verified SDK ships TestKit with its build-time bake tools. -->

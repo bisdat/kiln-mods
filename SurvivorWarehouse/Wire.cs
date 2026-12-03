@@ -1,6 +1,6 @@
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 internal enum Operation : byte { Inspect, Begin, Open, End, Row, RosterReady, Error, Resume }
 

@@ -1,4 +1,4 @@
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 internal readonly record struct CraftKey(uint Operator, uint Station, uint Recipe, ulong Step);
 

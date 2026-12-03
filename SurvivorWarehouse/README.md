@@ -1,4 +1,6 @@
-# Survivor Crafting Warehouse · 0.1.0-dev.9
+# Survivor Crafting Warehouse · 0.1.0
+
+Install `survivor-warehouse-0.1.0.zip` on the server and participating clients. When upgrading from a development build, disable the earlier package on every instance. Kiln treats this release as a new mod. Reapply custom bindings and select your preferred survivor once.
 
 Open the Warehouse in a flame base with **Numpad Minus**. To add a controller shortcut, open **Kiln → Keys → Survivor Crafting Warehouse → Open Warehouse (controller)** and bind a button or chord, for example **Pad:LT+Y**. This second action starts unbound. Release the configured button in gameplay to open. With a chord, Kiln masks the final button when the chord matches. Its modifier retains its ordinary behavior.
 
@@ -26,7 +28,7 @@ An unrelated screen, another workshop, a popup, an expired return gesture or a r
 
 ## Gameplay acceptance
 
-Use the working dev.8 save and admin character. Select dev.9 in the test profile on both ends of a joined session. Disable the standalone NPC probe and use one Warehouse version per instance. A solo host needs one copy. The mod ID is shared with dev.8 so the versions can be exchanged through Kiln Library.
+Use the working dev.8 save and admin character. Select version 0.1.0 in the test profile on both ends of a joined session. Disable the standalone NPC probe and use one Warehouse version per instance. A solo host needs one copy.
 
 1. From normal play at home, open with Numpad Minus. Check the first survivor, the primary-only roster and the selected underline. Try the same shortcut outside a base. It should leave gameplay active and explain the base requirement.
 2. Compare Carpenter recipes, categories, icons, tooltips, requirements, inventory, mouse and keyboard controls with ordinary in-person interaction. Craft one item manually. Repeat from the other base and from the empty base used for dev.6. Check the server result and your inventory.
@@ -47,7 +49,7 @@ Record the client role, survivor, native destination, Back input, resulting HUD,
 
 The native crafting screen continues to draw and process every recipe, requirement, inventory interaction and craft. Kiln provides workshop recipe tabs and side/bottom crafting panels. Its public API exposes no survivor-switching tab or reserved top slot. The prototype draws one strip in Ui.Frame using the public game-look scale and UiTab text style, and measures labels in the same frame as its pointer hit rectangles. Exact placement remains a visual acceptance item because the game exposes no crafting header geometry or space reservation.
 
-The server preserves the diagnostic's authenticated admin and player-base gates. It filters rescued, base-assigned primary crafters, then rechecks assignment, eligibility, generation and template before authorizing an open. The client checks the replicated identity in a Kiln task and compares its generation with the roster read. A successful open must name the requested entity and NPC crafting screen, and the observed recipe model must match the expected workshop. Only then does the client store the stable survivor ID in its mod data directory. The existing server craft observers and inventory interval records remain in the background. Nothing changes payment, props, inventory contents or survivor position.
+The server checks admin authorization and the player’s current base. It filters rescued, base-assigned primary crafters, then rechecks assignment, eligibility, generation and template before authorizing an open. The client checks the replicated identity in a Kiln task and compares its generation with the roster read. A successful open must name the requested entity and NPC crafting screen, and the observed recipe model must match the expected workshop. Only then does the client store the stable survivor ID in its mod data directory. The existing server craft observers and inventory interval records remain in the background. Nothing changes payment, props, inventory contents or survivor position.
 
 The two released overlay frames and final handoff check from dev.6 also apply when switching from the currently owned workshop. A new request waits for that handoff. World/session and per-selection tokens fence delayed responses. A refusal ends Warehouse ownership and reports a short message. Kiln controls the native screen left after a refusal. NoCraftingMenu means the expected menu did not draw. The game owns Back and all native crafting controls.
 
@@ -80,6 +82,6 @@ Bind the registration to a handle identifying the confirmed open, local player, 
 
 ## Repository build and rollback
 
-Run `bash scripts/build.sh SurvivorWarehouseDiagnostic` from the repository root with .NET 10. The builder verifies the official SDK and API packages and tag commit, runs the managed Warehouse regressions and writes the installable ZIP and SDK provenance to `bin/Release/`. The Warehouse CI workflow also exercises the install, verify and uninstall helpers in a temporary mod directory.
+Run `bash scripts/build.sh SurvivorWarehouse` from the repository root with .NET 10. The builder verifies the official SDK and API packages and tag commit, runs the managed Warehouse regressions and writes the installable ZIP and SDK provenance to `bin/Release/`. The Warehouse CI workflow also exercises the install, verify and uninstall helpers in a temporary mod directory.
 
 To roll back, stop the game and server and select the working dev.8 package on both ends.

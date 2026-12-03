@@ -1,4 +1,4 @@
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 internal static class PrimarySurvivor
 {

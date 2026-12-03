@@ -1,4 +1,4 @@
-"""Manage this diagnostic candidate in an explicitly selected loose-mod directory."""
+"""Manage the Warehouse package in an explicitly selected loose-mod directory."""
 import fcntl
 import hashlib
 import json
@@ -8,10 +8,10 @@ import sys
 import tempfile
 import zipfile
 
-MOD = "survivor-warehouse-diagnostic"
-VERSION = "0.1.0-dev.9"
+MOD = "survivor-warehouse"
+VERSION = "0.1.0"
 ARCHIVE = f"{MOD}-{VERSION}.zip"
-MEMBERS = {"kiln.mod.json", "SurvivorWarehouseDiagnostic.dll", "SurvivorWarehouseDiagnostic.pdb", "LICENSE"}
+MEMBERS = {"kiln.mod.json", "SurvivorWarehouse.dll", "SurvivorWarehouse.pdb", "LICENSE"}
 
 
 def read_candidate(folder):
@@ -27,7 +27,7 @@ def read_candidate(folder):
     manifest = json.loads(files["kiln.mod.json"])
     for key, value in {"id": MOD, "version": VERSION, "apiVersion": "0.2.39",
                        "dependencies": {"kiln": ">=0.2.0-dev.32.11"},
-                       "entryAssembly": "SurvivorWarehouseDiagnostic.dll", "side": "both", "clients": "mod"}.items():
+                       "entryAssembly": "SurvivorWarehouse.dll", "side": "both", "clients": "mod"}.items():
         if manifest.get(key) != value:
             raise ValueError(f"unexpected manifest {key}")
     return files
@@ -55,7 +55,7 @@ def manage(op, folder, mods):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         if op == "install" and not os.path.lexists(target):
-            with tempfile.TemporaryDirectory(dir=mods, prefix=".scwd-stage-") as tmp:
+            with tempfile.TemporaryDirectory(dir=mods, prefix=".scw-stage-") as tmp:
                 stage = Path(tmp) / MOD
                 stage.mkdir()
                 for name, data in files.items():
@@ -66,7 +66,7 @@ def manage(op, folder, mods):
             verify_installed(target, files)
             if op == "uninstall":
                 # Move the verified unit out of the loader path before removing its files.
-                with tempfile.TemporaryDirectory(dir=mods, prefix=".scwd-remove-") as tmp:
+                with tempfile.TemporaryDirectory(dir=mods, prefix=".scw-remove-") as tmp:
                     target.rename(Path(tmp) / MOD)
     finally:
         os.close(fd)

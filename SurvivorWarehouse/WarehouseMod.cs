@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
-public sealed partial class Diagnostic : Mod
+public sealed partial class WarehouseMod : Mod
 {
     private sealed class Trial(string run, SurvivorInfo npc, uint item, uint world, Readiness start, ulong step)
     {
@@ -29,7 +29,7 @@ public sealed partial class Diagnostic : Mod
 
     public override void OnLoad()
     {
-        channel = Network.Channel("survivor-warehouse-diagnostic:probe", "5", required: false)
+        channel = Network.Channel("survivor-warehouse:probe", "5", required: false)
             .Register<Notice>((m, _) => QueueClient(m), NetDirection.ToClient)
             .Register<MenuAsk>((m, ctx) => HandleMenu(ctx.Player, m), NetDirection.ToServer)
             .Register<OpenAsk>((m, ctx) => AuthorizeOpen(ctx.Player, m), NetDirection.ToServer);
@@ -44,9 +44,9 @@ public sealed partial class Diagnostic : Mod
             handles.Add(input);
             Ui.Screens.UiTick += ObserveUi;
             Ui.Frame += DrawHeader;
-            handles.Add(KeyBindings.Register("survivor-warehouse-diagnostic.open", "NumpadSubtract", ShowMenu,
+            handles.Add(KeyBindings.Register("survivor-warehouse.open", "NumpadSubtract", ShowMenu,
                 "Open Survivor Crafting Warehouse", "Survivor Crafting Warehouse"));
-            padOpen = KeyBindings.Register("survivor-warehouse-diagnostic.open-pad", "None", null,
+            padOpen = KeyBindings.Register("survivor-warehouse.open-pad", "None", null,
                 "Open Warehouse (controller)", "Survivor Crafting Warehouse");
             // Keys stores the chord. The owning listener decides synchronously on the current HUD.
             padOpen.Consume = false;
@@ -71,7 +71,7 @@ public sealed partial class Diagnostic : Mod
                 handles.Add(Events.On<CraftEvent>(OnCraft, EventPriority.Monitor, receiveCanceled: true));
                 observingPre = true;
             }
-            catch (Exception ex) { Log.Warn($"SCWD pre observer unavailable: {ex.Message}"); }
+            catch (Exception ex) { Log.Warn($"SCW pre observer unavailable: {ex.Message}"); }
         }
         if (!observingPost)
         {
@@ -80,7 +80,7 @@ public sealed partial class Diagnostic : Mod
                 handles.Add(Events.On<ItemCraftedEvent>(OnResult, EventPriority.Monitor));
                 observingPost = true;
             }
-            catch (Exception ex) { Log.Warn($"SCWD post observer unavailable: {ex.Message}"); }
+            catch (Exception ex) { Log.Warn($"SCW post observer unavailable: {ex.Message}"); }
         }
     }
 
@@ -91,11 +91,11 @@ public sealed partial class Diagnostic : Mod
         var readiness = ReadObservers();
         var trial = new Trial(run, npc, item, Client.ServerWorldSession, readiness, serverStep);
         var definition = Knowledge.Npcs.FirstOrDefault(n => n.NpcId == id);
-        Log.Info($"SCWD begin run={trial.Run} {Describe(player, npc, definition)} recipes={Capabilities.Is("gameplay.recipes")} generation={trial.Generation} observer-start={readiness}");
+        Log.Info($"SCW begin run={trial.Run} {Describe(player, npc, definition)} recipes={Capabilities.Is("gameplay.recipes")} generation={trial.Generation} observer-start={readiness}");
         if (automatic || item != 0)
         {
             try { CaptureSources(player, trial); }
-            catch (Exception ex) { Log.Warn($"SCWD inventory coverage incomplete run={trial.Run}: {ex.Message}"); }
+            catch (Exception ex) { Log.Warn($"SCW inventory coverage incomplete run={trial.Run}: {ex.Message}"); }
         }
         trials[player] = trial;
         Send(player, new(Operation.Begin, trial.Run, id, npc.Entity.Value, automatic ? "selected" : "developer"));
@@ -108,8 +108,8 @@ public sealed partial class Diagnostic : Mod
         var e = trial.Evidence;
         var readiness = ReadObservers();
         var continuous = trial.Coverage.Through(serverStep, readiness);
-        var end = $"SCWD end run={trial.Run} outcome={e.Outcome(blocked, continuous, continuous)} observer-end={readiness} continuous-sampled-coverage={continuous} samples={trial.Coverage.Samples} result-without-matching-request={e.UnpairedResults} identity-unconfirmed={e.UnconfirmedIdentity} requests={e.Requests} cancelled={e.Cancelled} success={e.Successes} rejected={e.Failures} other-station-events={e.OtherStationEvents} reported-ui-blocked={blocked}";
-        if (blockedRecipe != 0) Log.Info($"SCWD tester-recipe run={trial.Run} recipe={blockedRecipe:x8} {Recipe(blockedRecipe)}");
+        var end = $"SCW end run={trial.Run} outcome={e.Outcome(blocked, continuous, continuous)} observer-end={readiness} continuous-sampled-coverage={continuous} samples={trial.Coverage.Samples} result-without-matching-request={e.UnpairedResults} identity-unconfirmed={e.UnconfirmedIdentity} requests={e.Requests} cancelled={e.Cancelled} success={e.Successes} rejected={e.Failures} other-station-events={e.OtherStationEvents} reported-ui-blocked={blocked}";
+        if (blockedRecipe != 0) Log.Info($"SCW tester-recipe run={trial.Run} recipe={blockedRecipe:x8} {Recipe(blockedRecipe)}");
         Log.Info(end);
         Send(player, new(Operation.End, trial.Run, 0, 0, e.Summary(blocked, continuous)));
         foreach (var (source, label) in trial.Sources)
@@ -119,16 +119,16 @@ public sealed partial class Diagnostic : Mod
                 var afterItems = InventoryCounts(source, source == player);
                 trial.BeforeItems.TryGetValue(source, out var beforeItems);
                 if (afterItems == null || beforeItems == null)
-                    Log.Info($"SCWD delta run={trial.Run} source={label}/{source} coverage=unknown");
+                    Log.Info($"SCW delta run={trial.Run} source={label}/{source} coverage=unknown");
                 else
                     foreach (var item in beforeItems.Keys.Union(afterItems.Keys))
                         if (beforeItems.GetValueOrDefault(item) != afterItems.GetValueOrDefault(item))
-                            Log.Info($"SCWD delta run={trial.Run} source={label}/{source} item={item:x8} before={beforeItems.GetValueOrDefault(item)} after={afterItems.GetValueOrDefault(item)}");
+                            Log.Info($"SCW delta run={trial.Run} source={label}/{source} item={item:x8} before={beforeItems.GetValueOrDefault(item)} after={afterItems.GetValueOrDefault(item)}");
                 continue;
             }
             var after = Quantity(source, trial.Item, source == player);
             var before = trial.Before.GetValueOrDefault(source);
-            Log.Info($"SCWD delta run={trial.Run} source={label}/{source} item={trial.Item:x8} before={Number(before)} after={Number(after)} delta={Number(after - before)}");
+            Log.Info($"SCW delta run={trial.Run} source={label}/{source} item={trial.Item:x8} before={Number(before)} after={Number(after)} delta={Number(after - before)}");
         }
     }
 
@@ -148,7 +148,7 @@ public sealed partial class Diagnostic : Mod
     private void InterruptTrial(EntityId player, string reason)
     {
         if (trials.Remove(player, out var trial))
-            Log.Info($"SCWD interrupted run={trial.Run} reason={reason} observer-end={ReadObservers()} coverage=incomplete samples={trial.Coverage.Samples}");
+            Log.Info($"SCW interrupted run={trial.Run} reason={reason} observer-end={ReadObservers()} coverage=incomplete samples={trial.Coverage.Samples}");
     }
 
     private bool Send(EntityId player, Notice message)
@@ -181,19 +181,19 @@ public sealed partial class Diagnostic : Mod
                 : identity != "match" ? identity
                 : !CraftingSurvivor(npc, row) ? "survivor-ineligible"
                 : "";
-            Log.Info($"SCWD open-check run={run} reason={reason} {(npc == null ? "missing" : Describe(player, npc, row))}");
+            Log.Info($"SCW open-check run={run} reason={reason} {(npc == null ? "missing" : Describe(player, npc, row))}");
             Send(player, new(Operation.Open, run, trial.Npc.Id.Value, npc?.Entity.Value ?? 0, reason, ask.Attempt));
         }
         catch (Exception ex)
         {
-            Log.Warn($"SCWD open-refused run={run} {ex.Message}");
+            Log.Warn($"SCW open-refused run={run} {ex.Message}");
             Send(player, new(Operation.Open, run, trial.Npc.Id.Value, 0, "server-read-unavailable", ask.Attempt));
         }
     }
 
     private void ReportAssistant(KnowledgeNpc npc)
     {
-        var association = $"SCWD assistant survivor={npc.NpcId:x8} parent=unresolved recipe-owner=unresolved workshop={npc.Workshop:x8}";
+        var association = $"SCW assistant survivor={npc.NpcId:x8} parent=unresolved recipe-owner=unresolved workshop={npc.Workshop:x8}";
         try
         {
             if (npc.Workshop != 0 && Capabilities.Is("gameplay.recipes"))
@@ -201,7 +201,7 @@ public sealed partial class Diagnostic : Mod
                 var ids = Gameplay.WorkshopRecipes(npc.Workshop);
                 Log.Info($"{association} workshop-recipe-count={ids.Count} at-read-limit={ids.Count == 512}");
                 foreach (var batch in ids.Chunk(32))
-                    Log.Info($"SCWD workshop={npc.Workshop:x8} workshop-recipe-ids=[{string.Join(",", batch.Select(id => id.ToString("x8")))}]");
+                    Log.Info($"SCW workshop={npc.Workshop:x8} workshop-recipe-ids=[{string.Join(",", batch.Select(id => id.ToString("x8")))}]");
                 return;
             }
         }
@@ -241,7 +241,7 @@ public sealed partial class Diagnostic : Mod
             }
             catch (Exception ex)
             {
-                Log.Warn($"SCWD session validation: {ex.Message}");
+                Log.Warn($"SCW session validation: {ex.Message}");
                 LeaveWarehouse(player, "validation-unavailable");
             }
         }
@@ -273,7 +273,7 @@ public sealed partial class Diagnostic : Mod
         var identity = Identify(trial, e.Station);
         if (trial.Evidence.Accept(identity))
             trial.Evidence.Request(new(e.Operator.Value, e.Station.Value, e.RecipeId, e.Step), e.Amount, e.Canceled);
-        Log.Info($"SCWD request run={trial.Run} identity={identity} injected={e.Injected} step={e.Step} operator={e.Operator} station={e.Station} station-position={e.StationPosition} recipe={e.RecipeId:x8} amount={e.Amount} cancelled={e.Canceled} {Recipe(e.RecipeId)}");
+        Log.Info($"SCW request run={trial.Run} identity={identity} injected={e.Injected} step={e.Step} operator={e.Operator} station={e.Station} station-position={e.StationPosition} recipe={e.RecipeId:x8} amount={e.Amount} cancelled={e.Canceled} {Recipe(e.RecipeId)}");
     }
 
     private void OnResult(ItemCraftedEvent e)
@@ -284,7 +284,7 @@ public sealed partial class Diagnostic : Mod
         var correlation = trial.Evidence.Accept(identity)
             ? trial.Evidence.Result(new(e.Operator.Value, e.Station.Value, e.RecipeId, e.Step), e.Succeeded)
             : "unattributed";
-        Log.Info($"SCWD result run={trial.Run} identity={identity} correlation={correlation} step={e.Step} operator={e.Operator} station={e.Station} station-position={e.StationPosition} recipe={e.RecipeId:x8} workshop={e.WorkshopId:x8} result={e.Result} raw={e.RawResult} {Recipe(e.RecipeId)}");
+        Log.Info($"SCW result run={trial.Run} identity={identity} correlation={correlation} step={e.Step} operator={e.Operator} station={e.Station} station-position={e.StationPosition} recipe={e.RecipeId:x8} workshop={e.WorkshopId:x8} result={e.Result} raw={e.RawResult} {Recipe(e.RecipeId)}");
     }
 
     private static string Recipe(uint id)
@@ -308,7 +308,7 @@ public sealed partial class Diagnostic : Mod
         {
             var stock = Bases.Storage(b.Id).ToHashSet();
             var candidates = stock.Concat(Bases.Chests(b.Id)).Distinct().ToArray();
-            Log.Info($"SCWD inventory run={trial.Run} base={b.Id} candidates={candidates.Length} sampled={Math.Min(32,candidates.Length)}");
+            Log.Info($"SCW inventory run={trial.Run} base={b.Id} candidates={candidates.Length} sampled={Math.Min(32,candidates.Length)}");
             foreach (var id in candidates.Take(32))
                 trial.Sources.TryAdd(id, $"{b.Id}/{(stock.Contains(id) ? "crafting-stock" : "other-container")}");
         }

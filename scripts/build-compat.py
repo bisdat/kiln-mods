@@ -22,7 +22,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD_IDS = {
-    "SurvivorWarehouseDiagnostic": "survivor-warehouse-diagnostic",
+    "SurvivorWarehouse": "survivor-warehouse",
     "SurvivalQoL": "survival-qol",
     "EndlessChests": "endless-chests-kiln",
     "NoClipToggle": "noclip-toggle",
@@ -175,8 +175,8 @@ def build(mod: str) -> None:
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore", *isolation, env=env)
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore",
                 "-t:KilnPack", f"-p:KilnPackageOutputPath={ROOT}/bin/Release/", *isolation, env=env)
-            if mod == "SurvivorWarehouseDiagnostic":
-                print(run("dotnet", "run", "--project", "tests/survivor-warehouse-diagnostic",
+            if mod == "SurvivorWarehouse":
+                print(run("dotnet", "run", "--project", "tests/survivor-warehouse",
                           "-c", "Release", f"-p:WarehouseTestSdk={version}", env=env))
             if mod == "EndlessChests":
                 api_dir = Path(env["NUGET_PACKAGES"]) / "kiln.api" / version

@@ -1,6 +1,6 @@
-using Coverage = Bisdat.SurvivorWarehouseDiagnostic.Coverage;
+using Coverage = Bisdat.SurvivorWarehouse.Coverage;
 using Kiln.TestKit;
-using Bisdat.SurvivorWarehouseDiagnostic;
+using Bisdat.SurvivorWarehouse;
 using Kiln;
 
 void Expect<T>(string name, T expected, T actual)
@@ -13,10 +13,10 @@ void Expect<T>(string name, T expected, T actual)
 var missingMenu = new EntityScreenOpenResult(new EntityId(42), EntityScreenKind.NpcCrafting,
     EntityScreenRefusal.NoCraftingMenu, "workshop menu missing");
 Expect("missing menu is a native refusal", false, missingMenu.Opened);
-Expect("missing menu diagnostic", "The game did not draw the survivor’s crafting menu. Kiln restored the HUD.",
+Expect("missing menu message", "The game did not draw the survivor’s crafting menu. Kiln restored the HUD.",
     Presentation.DescribeOpen(missingMenu));
 
-Diagnostic.CheckHeader();
+WarehouseMod.CheckHeader();
 
 var handoff = new Presentation();
 var hud = GameScreen.None with { State = GameUiState.Play, Hud = HudScreen.InGame };
@@ -190,9 +190,9 @@ foreach (var (label, rescued, assigned, workshop, assistant, template, eligible)
 foreach (var side in new[] { HarnessSide.HostingClient, HarnessSide.JoinedClient })
 {
     using var kit = new KilnHarness(new KilnHarnessOptions { Side = side });
-    Diagnostic.CheckPadConsumption(kit);
-    var warehouse = kit.Load<Diagnostic>(new ModManifest("survivor-warehouse-diagnostic"));
-    var mod = kit.Load<ProbeTestMod>(new ModManifest("scwd-context-test"));
+    WarehouseMod.CheckPadConsumption(kit);
+    var warehouse = kit.Load<WarehouseMod>(new ModManifest("survivor-warehouse"));
+    var mod = kit.Load<ProbeTestMod>(new ModManifest("scw-context-test"));
     kit.Step();
     Expect($"{side} Warehouse loads with real mod registrations", true, warehouse.Instance != null);
     kit.OnMainThread(() => warehouse.Instance!.GetType().GetMethod("CheckNativeCompletion")!.Invoke(warehouse.Instance, null));

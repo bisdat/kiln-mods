@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
-public sealed partial class Diagnostic
+public sealed partial class WarehouseMod
 {
     private enum Phase { Idle, Roster, Selecting, Release, Authorizing, Reading, Opening, Active, Secondary }
     private sealed record Choice(uint Id, string Name, uint Workshop, uint Entity, uint? Generation = null);
@@ -30,8 +30,8 @@ public sealed partial class Diagnostic
     private void ReadPreference()
     {
         try { if (File.Exists(PreferenceFile)) uint.TryParse(File.ReadAllText(PreferenceFile), out preferred); }
-        catch (IOException e) { Log.Warn($"SCWD preference read: {e.Message}"); }
-        catch (UnauthorizedAccessException e) { Log.Warn($"SCWD preference read: {e.Message}"); }
+        catch (IOException e) { Log.Warn($"SCW preference read: {e.Message}"); }
+        catch (UnauthorizedAccessException e) { Log.Warn($"SCW preference read: {e.Message}"); }
     }
 
     private void Remember(uint survivor)
@@ -46,7 +46,7 @@ public sealed partial class Diagnostic
             File.Move(tmp, PreferenceFile, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        { Log.Warn($"SCWD preference write: {e.Message}"); }
+        { Log.Warn($"SCW preference write: {e.Message}"); }
     }
 
     private void ShowMenu()
@@ -69,7 +69,7 @@ public sealed partial class Diagnostic
     private void ResetClient(string why, bool notifyServer = true)
     {
         var old = session;
-        Log.Info($"SCWD warehouse-close session={old} run={run} reason={why}");
+        Log.Info($"SCW warehouse-close session={old} run={run} reason={why}");
         phase = Phase.Idle;
         closing = false;
         session = run = "";
@@ -90,7 +90,7 @@ public sealed partial class Diagnostic
 
     private void Fail(string feedback, string why)
     {
-        Log.Warn($"SCWD warehouse-refused session={session} run={run} reason={why}");
+        Log.Warn($"SCW warehouse-refused session={session} run={run} reason={why}");
         ResetClient(why);
         Hud.Toast(feedback);
     }
@@ -175,7 +175,7 @@ public sealed partial class Diagnostic
             {
                 ClearInput();
                 phase = Phase.Secondary;
-                Log.Info($"SCWD warehouse-suspend run={run} hud={screen.Hud} survivor={active.Id:x8}");
+                Log.Info($"SCW warehouse-suspend run={run} hud={screen.Hud} survivor={active.Id:x8}");
                 Hud.Toast("Warehouse paused. Use Back to return to the survivor.");
             }
             if (backFrom != screen.Hud) backAt = 0;
@@ -196,7 +196,7 @@ public sealed partial class Diagnostic
         returnWorkshop = fromGameplay ? 0 : survivor.Workshop;
         backAt = 0;
         backFrom = HudScreen.Invalid;
-        Log.Info($"SCWD warehouse-return hud={screen.Hud} survivor={survivor.Id:x8}");
+        Log.Info($"SCW warehouse-return hud={screen.Hud} survivor={survivor.Id:x8}");
         RequestSelection(survivor);
         return true;
     }
@@ -273,7 +273,7 @@ public sealed partial class Diagnostic
             if (phase == Phase.Active && screen.Crafting is { } craft && lastModel != (craft.Workshop, craft.Recipe))
             {
                 lastModel = (craft.Workshop, craft.Recipe);
-                Log.Info($"SCWD crafting-model run={run} workshop={craft.Workshop:x8} recipe={craft.Recipe:x8}");
+                Log.Info($"SCW crafting-model run={run} workshop={craft.Workshop:x8} recipe={craft.Recipe:x8}");
             }
         }
     }
@@ -288,7 +288,7 @@ public sealed partial class Diagnostic
                 try
                 {
                     var r = done.Result();
-                    Log.Info($"SCWD native-open run={run} entity={r.Target} opened={r.Opened} refusal={r.Refusal} reason={r.Reason}");
+                    Log.Info($"SCW native-open run={run} entity={r.Target} opened={r.Opened} refusal={r.Refusal} reason={r.Reason}");
                     if (!r.Opened || r.Target.Value != targetEntity || r.Screen != EntityScreenKind.NpcCrafting ||
                         target == null || !Presentation.MatchesWorkshop(screen, target.Workshop))
                     {
