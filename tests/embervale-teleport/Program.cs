@@ -1,5 +1,6 @@
 using System.Numerics;
 using EmbervaleTeleport;
+using Kiln;
 
 var passed = 0;
 
@@ -400,13 +401,13 @@ var landingTick = 0;
 Task LandingTick() { landingTick++; return Task.CompletedTask; }
 TerrainRayReply FloorHit(TerrainRay r) => new(true, null, new(new(r.From.X, 761, r.From.Z), 2.5, 1, 0xff1c));
 var config = new EmbervaleTeleportServerConfig();
-Equal(LandingMode.Relaxed, config.LandingValidation, "server config default");
+Equal(LandingMode.Balanced, config.LandingValidation, "server config default");
 config.LandingValidation = (LandingMode)45;
-Equal(LandingMode.Relaxed, config.LandingValidation, "undefined mode falls back to Relaxed");
+Equal(LandingMode.Balanced, config.LandingValidation, "undefined mode falls back to Balanced");
 foreach (var mode in Enum.GetValues<LandingMode>())
 {
     config.LandingValidation = mode;
-    Equal(mode, config.LandingValidation, "valid server setting");
+    Equal(mode == LandingMode.Strict ? mode : LandingMode.Balanced, config.LandingValidation, "valid server setting");
     landingTick = 0;
     Task<LandingResult> ResolveLanding(Func<ColumnReading> read, Func<TerrainRay, TerrainRayReply> cast,
         double x = 7905.2, double z = 1591.6, int ticks = 70) =>
@@ -447,11 +448,10 @@ Equal("InsufficientClearance", LandingColumn.Surface(partial, 1, 5, 1, 760, 0.5,
     "four air cells do not satisfy strict clearance");
 Equal<double?>(760 + 128 / 255.0 * 0.5, LandingColumn.Surface(partial, 1, 5, 1, 760, 0.5, 2, 1).Y,
     "four clear cells and partial terrain fill satisfy relaxed clearance");
-foreach (var mode in new[] { LandingMode.Relaxed, LandingMode.Minimal })
 {
     int top = 700;
     ColumnReading Scan(ColumnReading band, Func<double, ColumnReading> patch) =>
-        LandingColumn.ReadCenter(mode, 0, ref top, (low, height) => band, patch);
+        LandingColumn.ReadCenter(0, ref top, (low, height) => band, patch);
     ColumnReading UnexpectedPatch(double _) => throw new Exception("unexpected footprint read");
     Equal(true, Scan(new(null, "WaitingForTiles", true), UnexpectedPatch).Retry, "wait for complete band");
     Equal(700, top, "never skip unknown band");
@@ -462,8 +462,362 @@ foreach (var mode in new[] { LandingMode.Relaxed, LandingMode.Minimal })
     Equal("TerrainVariation", Patch().Reason, "two-cell slope exceeds strict tolerance");
     Equal<double?>(761, Scan(new(761, "Measured"), _ => Patch(2, 1)).Y, "two-cell slope keeps measured center");
     footprint[9] = 0xff1c;
-    Equal(mode == LandingMode.Minimal ? "Measured" : "TerrainVariation",
+    Equal("TerrainVariation",
         Scan(new(761, "Measured"), _ => Patch(2, 1)).Reason, "steeper adjacent terrain");
     footprint[7] = footprint[9] = 0;
 }
+var close = new PendingMapClose<int>();
+close.Arm("hold", 10, 101);
+Equal<int?>(null, close.Take("other", 10), "unsolicited movement notice ignored");
+Equal<int?>(null, close.Take("hold", 11), "new world cannot consume old handle");
+Equal<int?>(101, close.Take("hold", 10), "delayed close always gets original generation");
+Equal<int?>(null, close.Take("hold", 10), "refusal or held-input completion cannot rearm close");
+close.Arm("menu", 12, 102);
+close.Take("menu", 12); // failed final reply discards the intent
+Equal<int?>(null, close.Take("menu", 12), "late movement notice after refusal does nothing");
+var clientConfig = new EmbervaleTeleportConfig();
+Equal(true, clientConfig.CloseMapOnTeleport && clientConfig.PreferNativeMarkerHeight, "client defaults");
+var marker = new MarkerHint(123, 11, 20, 761);
+var message = new TravelRequest(Guid.NewGuid(), "hold", marker);
+Equal(message, TravelRequest.Parse(TravelRequest.Action, System.Text.Json.JsonSerializer.Serialize(message)), "marker request round trip");
+Equal<TravelRequest?>(null, TravelRequest.Parse(TravelRequest.Action, "{}"), "reject empty request");
+foreach (var (hint, valid, usable) in new (MarkerHint?, bool, bool)[] {
+    (null, false, false), (marker, true, true), (marker, false, true),
+    (marker with { Height = null }, false, false), (marker with { Height = 0 }, false, false),
+    (marker with { Height = double.NaN }, false, false), (marker with { X = 1000 }, false, false) })
+{
+    var calls = new List<(double X, double Z, double? Y)>();
+    var selection = await LandingColumn.Select(10, 20, hint, () => true, (x, z, y) => {
+        calls.Add((x,z,y));
+        return Task.FromResult(new LandingResult(y.HasValue && !valid ? null : new(x, 761, z), "test"));
+    }, _ => {});
+    Equal(valid ? "native-marker" : "click-terrain", selection.Source, "destination source");
+    Equal(usable && !valid ? 2 : 1, calls.Count, "bounded marker fallback");
+    Equal(valid ? (11d,20d,(double?)761) : (10d,20d,(double?)null), calls[^1], "fallback uses original click");
+}
+var castCount = 0;
+var finds = 0;
+Task<LandingResult> Retry(Func<double, TerrainPoint?> find, bool alwaysMiss = false) =>
+    LandingColumn.Resolve(LandingMode.Balanced, 10, 20, () => true, () => new(761, "Measured"),
+        ray => ++castCount == 1 || alwaysMiss ? new(true, null) :
+            new(true, null, new(new(10, 761, 20), ray.From.Y - 761, 1, 1)),
+        () => Task.CompletedTask, y => { finds++; return Task.FromResult(find(y)); });
+Equal("ConfirmedAfterFindGround", (await Retry(_ => new(10, 761, 20))).Reason, "short miss recovers only after another valid ray");
+Equal((2,1), (castCount,finds), "one helper, two rays");
+castCount = finds = 0;
+Equal("RayMiss", (await Retry(_ => new(10, 761, 20), true)).Reason, "second miss is terminal");
+Equal((2,1), (castCount,finds), "no repeated helper search");
+castCount = 0;
+Equal("InvalidFindGroundResult", (await Retry(y => new(10, y, 20))).Reason, "reject helper origin");
+castCount = 0;
+Equal("RayMiss / FindGroundUnresolved", (await Retry(_ => null)).Reason, "null helper cannot authorize travel");
+// A helper hit can agree with the first column while later observations drift.
+foreach (var mode in new[] { LandingMode.Balanced, LandingMode.Strict })
+{
+    async Task<LandingResult> ConfirmFallback(double[] columns, double[] rayHeights)
+    {
+        var reading = 0;
+        var rayIndex = 0;
+        return await LandingColumn.Resolve(mode, 10, 20, () => true,
+            () => new(columns[reading++], "Measured"), ray =>
+            {
+                if (rayIndex++ == 0) return new(true, null);
+                var y = rayHeights[rayIndex - 2];
+                return new(true, null, new(new(10, y, 20), ray.From.Y - y, 1, 1));
+            }, () => Task.CompletedTask, _ => Task.FromResult<TerrainPoint?>(new(10, 761, 20)));
+    }
+    Equal("FindGroundColumnMismatch", (await ConfirmFallback([761, 762], [])).Reason, "reread drift after helper");
+    Equal("FindGroundRayMismatch", (await ConfirmFallback([761, 761.6], [762])).Reason, "ray agrees only with reread");
+    Equal("ConfirmedAfterFindGround", (await ConfirmFallback([761, 761.2, 761.2], [761.3, 761.3])).Reason,
+        "all evidence agrees after fallback");
+    if (mode == LandingMode.Strict)
+        Equal("FindGroundRayMismatch", (await ConfirmFallback([761, 761.5, 761.6], [761.7, 761.8])).Reason,
+            "second strict ray agrees with first ray but disagrees with helper");
+}
+foreach (var transient in new[] { "BudgetExceeded", "FrameBudget", "NotLoaded", "WorldNotReady" })
+{
+    var attempts = 0;
+    Task<LandingResult> WithRefusals(int refusals) => LandingColumn.Resolve(LandingMode.Strict, 10, 20,
+        () => true, () => new(761, "Measured"), ray => ++attempts <= refusals
+            ? new(false, transient) : FloorHit(ray), () => Task.CompletedTask);
+    Equal("Confirmed", (await WithRefusals(6)).Reason, "six transient refusals still permit two strict readings");
+    Equal(8, attempts, "transient recovery query count");
+    attempts = 0;
+    Equal($"TransientRayLimit ({transient})", (await WithRefusals(100)).Reason, "persistent refusal terminates");
+    Equal(8, attempts, "no late query after refusal cap");
+}
+var attemptsWithChangingMaterial = 0;
+var unstable = await LandingColumn.Resolve(LandingMode.Strict, 10, 20, () => true, () => new(761, "Measured"),
+    ray => ++attemptsWithChangingMaterial % 2 == 1 ? new(false, "FrameBudget") :
+        new(true, null, new(new(10, 761, 20), ray.From.Y - 761, (uint)attemptsWithChangingMaterial, 1)),
+    () => Task.CompletedTask);
+Equal(true, unstable.Reason.StartsWith("RayLimit"), "completed readings remain bounded across transient refusals");
+Equal(8, attemptsWithChangingMaterial, "four completed observations and four refusals");
+var legacyId = message.Id.ToString("N");
+Equal(message.Id, TravelRequest.Parse("teleport-landing-v15", legacyId)!.Id, "0.1.6 GUID accepted by legacy handler");
+Equal<TravelRequest?>(null, TravelRequest.Parse(TravelRequest.Action, legacyId), "current action requires structured arguments");
+Equal<TravelRequest?>(null, TravelRequest.Parse("teleport-landing-v15", System.Text.Json.JsonSerializer.Serialize(message)),
+    "legacy action never interprets JSON");
+Equal("This action requires Embervale Teleport 0.1.7 on the server.",
+    TravelRequest.RefusalMessage($"this server has no map action embervale-teleport:{TravelRequest.Action} (is the mod installed on it?)"),
+    "0.1.6 server has no current action");
+Equal("only an admin may do this", TravelRequest.RefusalMessage("only an admin may do this"), "preserve host denials");
+var reportMarker = new MarkerHint(0, 8019.75, 1561.25, 764, MarkerHint.SelectionRadius(10240 / 5461.335));
+Equal(true, reportMarker.Usable(8034.9768, 1576.2335), "reported native hover at wide zoom");
+Equal(false, (reportMarker with { Tolerance = MarkerHint.SelectionRadius(0.2) }).Usable(8034.9768, 1576.2335), "same world offset outside close zoom icon");
+Equal(false, (reportMarker with { Tolerance = 90 }).Usable(8034, 1576), "forged tolerance");
+Equal(false, reportMarker.Usable(8044, 1561), "hard server limit");
+Equal(2d, MarkerHint.SelectionRadius(double.NaN), "invalid scale");
+var offsets = LandingColumn.Nearby(100,100,500).ToArray();
+Equal(12, offsets.Length, "hard maximum radius");
+Equal(0, LandingColumn.Nearby(100,100,0).Count(), "disabled search");
+var distances = offsets.Select(p => Math.Pow(p.X-100, 2) + Math.Pow(p.Z-100, 2)).ToArray();
+Equal(true, distances.SequenceEqual(distances.Order()) && distances.Max() == 25, "nearest first within five metres");
+foreach (var reason in new[] {"BuildingMaterial","MissingSupport","InsufficientClearance","TerrainVariation"})
+{
+    var nearby = await LandingColumn.SelectNearby(100,100,5,new(null, reason), () => true,
+        () => Task.CompletedTask, (x,z) => Task.FromResult(x == offsets[2].X && z == offsets[2].Z
+            ? new LandingResult(new(x,100,z),"Confirmed") : new(null,reason)));
+    Equal(3, nearby.Examined, "first safe candidate");
+    Equal(new TerrainPoint(offsets[2].X,100,offsets[2].Z),nearby.Result.Point!.Value, "selected nearest validated ground");
+}
+foreach (var reason in new[] {"RequestInactive","WaitingForTiles","RayElevationMismatch","FindGroundColumnMismatch","TerrainReadUnavailable","InvalidCoordinates"})
+{
+    var none = await LandingColumn.SelectNearby(100,100,5,new(null,reason), () => true,
+        () => throw new Exception("unexpected scheduling"), (x,z) => throw new Exception("unexpected search"));
+    Equal(0,none.Examined,reason);
+}
+bool live = true;
+var lost = await LandingColumn.SelectNearby(100,100,5,new(null,"BuildingMaterial"), () => live,
+    () => { live = false; return Task.CompletedTask; }, (x,z) => throw new Exception("stale lookup"));
+Equal("RequestInactive",lost.Result.Reason,"world change between candidates");
+var allBlocked = await LandingColumn.SelectNearby(100,100,5,new(null,"BuildingMaterial"), () => true,
+    () => Task.CompletedTask, (x,z) => Task.FromResult(new LandingResult(null,"BuildingMaterial")));
+Equal((12,false),(allBlocked.Examined,allBlocked.Result.Point.HasValue),"large roof has no confirmed nearby terrain");
+var shared = new LandingBudget { Reads = 95 };
+Task<LandingResult> LastRead() => LandingColumn.Resolve(LandingMode.Balanced, 10, 20, () => true,
+    () => new(null,"BuildingMaterial"), _ => throw new Exception("unexpected cast"), () => Task.CompletedTask, budget: shared);
+Equal("BuildingMaterial",(await LastRead()).Reason,"last allowed read");
+Equal(true,(await LastRead()).Reason.StartsWith("ColumnLimit"),"new candidate shares previous read budget");
+Equal(96,shared.Reads,"no extra read");
+
+long padClock = 100;
+const string controllerId = "embervale-teleport.controller";
+using (var aim = new ControllerAim(true,new Logger(), () => padClock))
+{
+    KeyBindings.Rebind(controllerId,"Pad:LB+LS");
+    PadInput.Index = 2;
+    var primary = new KeyPress(0x206,KeyMods.PadLB,Controller:2);
+    var buttons = PadButtons.LB | PadButtons.LS;
+    void Frame()
+    {
+        PadInput.State = new(true,buttons,99999999) { Polls = PadInput.State.Polls + 1 };
+        Ui.Render();
+    }
+    bool Press(KeyPress input) => KeyInput.Handler!(input);
+    UiWidgets.Input = (true, UiInputDevice.KeyboardMouse);
+    Frame();
+    Equal(0, UiDraw.Squares, "mouse navigation has no controller square");
+    UiWidgets.Input = (true, UiInputDevice.Gamepad);
+    Frame();
+    Equal(1, UiDraw.Squares, "gamepad square");
+    Equal<string?>(null, UiDraw.Text, "no permanent map text");
+    Equal(false,Press(primary with { Mods = 0 }),"unrelated chord passes through");
+    Equal(false,Press(new(0x01)),"mouse press passes through");
+    Equal(true,Press(primary),"configured chord owns only activating stick");
+    Equal(false,Press(primary with { Owned = true, Repeat = true }),"held repeat");
+    PadInput.Owner = false;
+    Equal(false,aim.Take(1,padClock).HasValue,"tick inside offering callback waits for poll completion");
+    Frame();
+    Equal(false,aim.Take(1,padClock).HasValue,"unpublished owner waits at first poll");
+    PadInput.Owner = true;
+    PadInput.State = PadInput.State with { Buttons = 0, Polls = PadInput.State.Polls + 1 };
+    Equal(false,aim.Take(1,padClock).HasValue,"published claim with an earlier physical sample waits");
+    Ui.Render();
+    Equal<string?>(null,UiDraw.Text,"incomplete acquisition shows no countdown");
+    Frame();
+    aim.Take(1,padClock);
+    Ui.Render();
+    Equal(true,UiDraw.Text?.Contains("%") == true,"countdown visible during confirmed activation");
+    var startingView = Map.View;
+    Map.View = new MapView { Visible = new(100,100,600,400) };
+    for (int i = 0; i < 9; i++)
+    {
+        padClock += 100;
+        Frame();
+        Equal(false,aim.Take(1,padClock).HasValue,"countdown still active");
+    }
+    padClock += 100;
+    Frame();
+    var target = aim.Take(1,padClock)!.Value;
+    Equal(new Vector2(410,300), target.Target.Pixel,"initiating visible centre inside client window");
+    Equal(new WorldPosition(820,0,600), target.Target.Position,"projected aim independent of mouse");
+    Equal(startingView,target.Target.View,"initiating projection retained");
+    Equal(false,aim.Take(1,padClock).HasValue,"single controller dispatch");
+    foreach (var cancel in new[] {"release","B","closed","changed screen","session","ownership","popup","capture"})
+    {
+        Map.IsOpen = true;
+        Map.Screen(1);
+        PadInput.Owner = true;
+        Ui.Screens.Current.PopupOpen = false;
+        Frame();
+        Equal(true,Press(primary),"start "+cancel);
+        padClock++;
+        Frame();
+        aim.Take(1,padClock);
+        padClock++;
+        Frame();
+        switch(cancel)
+        {
+            case "release": Press(primary with { Down=false,Owned=true }); break;
+            case "B": Equal(true,Press(new(0x20d,Controller:2)),"B consumed during countdown"); break;
+            case "closed": Map.IsOpen=false; break;
+            case "changed screen": Map.Screen(2); break;
+            case "ownership": PadInput.Owner=false; break;
+            case "popup": Ui.Screens.Current.PopupOpen=true; break;
+            case "capture": Ui.Render(true); break;
+        }
+        Equal(false,aim.Take(cancel == "session" ? 2u : 1u,padClock).HasValue,"cancel before dispatch "+cancel);
+        Equal(false,Press(new(0x20d,Controller:2)), "normal B after "+cancel);
+    }
+    Ui.Screens.Current.PopupOpen=false;
+    Map.IsOpen=true;
+    Map.Screen(1);
+    Frame();
+    Equal(true,Press(primary),"begin old binding");
+    var listener = KeyInput.Handler;
+    KeyBindings.Rebind("embervale-teleport.controller","Pad:RS");
+    Frame();
+    Equal(false,PadInput.Owner,"rebinding relinquishes old ownership");
+    Equal<string?>(null,UiDraw.Text,"binding change removes countdown");
+    Equal(false,Press(primary),"old binding passes");
+    buttons = PadButtons.RS;
+    for (int i=0;i<12;i++) { padClock+=100; Frame(); Equal(false,aim.Take(1,padClock).HasValue,"held button cannot start after rebind"); }
+    Equal(true,Press(new(0x207,Controller:2)),"fresh R3 press activates new binding immediately");
+    PadInput.Owner=true;
+    for(int i=0;i<9;i++) { padClock+=100; Frame(); aim.Take(1,padClock); }
+    padClock+=100; Frame();
+    Equal(true,aim.Take(1,padClock).HasValue,"default R3 reaches dispatch on controller 2");
+    Frame();
+    Equal<string?>(null,UiDraw.Text,"no instruction after submission");
+    KeyBindings.Rebind(controllerId,"None");
+    Equal(false,Press(new(0x207,Controller:2)),"live config disable");
+    KeyBindings.Rebind(controllerId,"Pad:LB+LS");
+    Equal(true,ReferenceEquals(listener,KeyInput.Handler),"rebind reuses the original listener");
+    Map.IsOpen=false;
+    Equal(false,Press(primary),"gameplay input never consumed");
+}
+// Drive the actual gesture coordinator through client ticks, render frames,
+// pointer events and Map.Clicked. MapActions.Run is the transport boundary.
+KeyBindings.Profile.Clear(); // Start with a new player profile.
+var liveConfig = new ModConfig<EmbervaleTeleportConfig>();
+Map.IsOpen = true;
+Map.View = new MapView();
+Map.Screen(1);
+PadInput.Index = 0;
+long inputClock = 1000;
+using (var gestures = new ClientGesture(new Logger(), liveConfig, () => inputClock))
+{
+    void StepFrame(PadButtons buttons)
+    {
+        inputClock += 100;
+        PadInput.State = new(true,buttons,77) { Polls = PadInput.State.Polls + 1 };
+        Ui.Render();
+        Client.Advance();
+    }
+    void ClickWith(KeyMods mods)
+    {
+        UiDraw.PhysicalMods = mods;
+        var mouse = new KeyPress(1,mods);
+        Equal(false,KeyInput.Pointer!(mouse),"physical mouse press passes through");
+        var pixel = mouse.Position!.Value;
+        Map.View!.TryScreenToWorld(pixel,out var pos);
+        Map.Click(new(MapButton.Left,mods,pixel,pos,null,Map.View));
+    }
+    Equal(0,MapGameMenu.Bindings,"native menu default");
+    liveConfig.Value.RebindNativeMenu=true;
+    Client.Advance(); Client.Advance();
+    Equal((1,1),(MapGameMenu.Bindings,MapMenu.Entries),"one live optional menu");
+    liveConfig.Value.RebindNativeMenu=false;
+    Client.Advance();
+    Equal((0,0),(MapGameMenu.Bindings,MapMenu.Entries),"native right-click restored live");
+    ClickWith(KeyMods.Shift);
+    StepFrame(0);
+    Equal(true,Hud.Status!().Contains('%'),"default mouse countdown");
+    liveConfig.Value.MouseModifier=MouseHoldModifier.Alt;
+    Client.Advance();
+    Equal("",Hud.Status!(),"mouse rebind cancels countdown");
+    ClickWith(KeyMods.Shift);
+    Equal("",Hud.Status!(),"old modifier inactive");
+    ClickWith(KeyMods.Alt);
+    for(int i=0;i<11;i++) StepFrame(0);
+    Equal(1,MapActions.Calls,"new mouse modifier dispatches once");
+    Map.IsOpen=false;
+    ClickWith(KeyMods.Alt);
+    Equal(false,KeyInput.Handler!(new(0x207)),"ordinary pad input outside map");
+    for(int i=0;i<11;i++) StepFrame(0);
+    Equal(1,MapActions.Calls,"ordinary gameplay input never dispatches");
+    Map.IsOpen=true;
+    StepFrame(0);
+    Equal(KeyChord.Parse("Pad:RS"),KeyBindings.Row!.Key,"fresh profile defaults to R3");
+    PadInput.Owner=true;
+    Equal(true,KeyInput.Handler!(new(0x207)),"owning callback starts default R3");
+    Client.Advance();
+    Equal(1,MapActions.Calls,"no dispatch from incomplete offer poll");
+    for(int i=0;i<15;i++) StepFrame(PadButtons.RS);
+    Equal(2,MapActions.Calls,"one controller dispatch through MapActions.Run");
+    StepFrame(0);
+    Equal<string?>(null,UiDraw.Text,"idle after controller release");
+    Equal(true,KeyInput.Handler!(new(0x207)),"start stale poll test");
+    StepFrame(PadButtons.RS);
+    inputClock+=251;
+    Client.Advance();
+    for(int i=0;i<10;i++) StepFrame(PadButtons.RS);
+    Equal(2,MapActions.Calls,"stalled polls cancel without movement");
+    var listener = KeyInput.Handler;
+    foreach (var selection in new[] { "Pad:LT", "Pad:RT", "Pad:LB+LS", "Pad:LS" })
+    {
+        var chord = KeyChord.Parse(selection);
+        var held = (PadButtons)(1u << (int)(chord.VirtualKey - 0x200));
+        if (chord.Mods == KeyMods.PadLB) held |= PadButtons.LB;
+        KeyBindings.Rebind(controllerId,selection);
+        StepFrame(0);
+        // The reviewed build restored the stale R3 field on the following refresh.
+        liveConfig.Reload("""{"controllerActivation":"Pad:RS"}""");
+        for (int i=0;i<8;i++) StepFrame(0);
+        Equal(chord,KeyBindings.Row!.Key,"Kiln Keys selection survives frames, ticks and legacy settings reload");
+        Equal(false,KeyInput.Handler!(new(0x207)),"previous default passes through");
+        Equal(true,ReferenceEquals(listener,KeyInput.Handler),"same owned listener after remap");
+        var before = MapActions.Calls;
+        Equal(true,KeyInput.Handler!(new(chord.VirtualKey,chord.Mods)),"new controller selection starts hold");
+        PadInput.Owner=true;
+        for (int i=0;i<15;i++) StepFrame(held);
+        Equal(before+1,MapActions.Calls,"new selection dispatches once");
+        StepFrame(0);
+    }
+}
+using (var restarted = new ClientGesture(new Logger(),new(), () => inputClock))
+{
+    Equal(KeyChord.Parse("Pad:LS"),KeyBindings.Row!.Key,"saved LS wins on client restart");
+    KeyBindings.Rebind(controllerId,"None");
+    Ui.Render();
+    Equal(false,KeyInput.Handler!(new(0x206)),"unbound ignores old button");
+}
+using (var restarted = new ClientGesture(new Logger(),new(), () => inputClock))
+{
+    Ui.Render(); Client.Advance();
+    Equal(default(KeyChord),KeyBindings.Row!.Key,"unbound persists across restart and refresh");
+    Equal(false,KeyInput.Handler!(new(0x207)),"unbound ignores default stick");
+}
+var defaults = new EmbervaleTeleportConfig();
+Equal(false,defaults.RebindNativeMenu,"default gives every right-click to the game");
+Equal(MouseHoldModifier.Shift,defaults.MouseModifier,"default keyboard modifier");
+Equal(true,typeof(EmbervaleTeleportConfig).GetProperty("ControllerActivation") is null,"controller editor absent from Settings");
+Equal(true,defaults.CloseMapOnTeleport,"default native close");
+Equal(5,new EmbervaleTeleportServerConfig().NearbyLandingRadius,"default search radius");
+Equal(4,LandingColumn.Nearby(10,10,1).Count(),"one metre search stays inside radius");
+var areaBudget = new LandingBudget();
+for (int i = 0; i < 96; i++) Equal(true,areaBudget.TryReadArea(),"available voxel area");
+Equal(false,areaBudget.TryReadArea(),"footprint shares the limit with centre reads");
+Equal(96,areaBudget.VoxelReads,"no extra voxel reads after cap");
 Console.WriteLine($"PASS: {passed} assertions (managed simulations, no native gameplay).");

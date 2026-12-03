@@ -2,15 +2,22 @@ using Kiln;
 
 namespace EmbervaleTeleport;
 
+internal sealed record MovementNotice(string Id) : INetMessage<MovementNotice>
+{
+    public void Encode(NetWriter writer) => writer.String(Id);
+    public static MovementNotice Decode(ref NetReader reader) => new(reader.String(32) ?? "");
+}
+
 public sealed class EmbervaleTeleportMod : Mod
 {
-    internal const string MoveActionId = "teleport-landing-v15";
-    internal const string DiagnosticActionId = "teleport-here";
+    internal const string DiagnosticActionId = TravelRequest.DiagnosticAction;
     private readonly RequestLedger<(ulong Account, Guid Character, EntityId Entity)> _requests = new();
     private ModConfig<EmbervaleTeleportServerConfig> _serverConfig = null!;
+    private NetChannel? _notices;
     private ClientGesture? _gesture;
     private IDisposable? _diagnosticAction;
     private IDisposable? _moveAction;
+    private IDisposable? _legacyAction;
     private IDisposable? _command;
     private volatile bool _unloading;
 
@@ -18,9 +25,12 @@ public sealed class EmbervaleTeleportMod : Mod
     {
         // Register before a hosted world opens. A joined client's own registration is unused.
         _serverConfig = Config.Register<EmbervaleTeleportServerConfig>(ConfigKind.Server);
+        _notices = Network.Channel("embervale-teleport:movement", "1", required: false)
+            .Register<MovementNotice>((notice, _) => Client.Post(() => _gesture?.MovementAccepted(notice.Id)), NetDirection.ToClient);
         var permission = MapPermission.Custom(CheckMapPermission);
         _diagnosticAction = MapActions.Handle(DiagnosticActionId, permission, request => Handle(request, viaMap: true));
-        _moveAction = MapActions.Handle(MoveActionId, permission, request => Handle(request, viaMap: true));
+        _moveAction = MapActions.Handle(TravelRequest.Action, permission, request => Handle(request, viaMap: true));
+        _legacyAction = MapActions.Handle(TravelRequest.LegacyAction, permission, request => Handle(request, viaMap: true));
         if (Chat.Available)
         {
             _command = Commands.Register("embervale-preflight", command => _ = RunChatDiagnostic(command),
@@ -34,7 +44,7 @@ public sealed class EmbervaleTeleportMod : Mod
         if (Client.Available && Client.IsClient)
         {
             var config = Config.Register<EmbervaleTeleportConfig>(ConfigKind.Client);
-            _gesture = new ClientGesture(Context.Log, config.Value.AllowUnclippedMapTargets);
+            _gesture = new ClientGesture(Context.Log, config);
         }
     }
 
@@ -42,7 +52,9 @@ public sealed class EmbervaleTeleportMod : Mod
     {
         _unloading = true;
         _gesture?.Dispose();
+        _notices?.Dispose();
         _command?.Dispose();
+        _legacyAction?.Dispose();
         _moveAction?.Dispose();
         _diagnosticAction?.Dispose();
         _requests.Close();
@@ -50,7 +62,7 @@ public sealed class EmbervaleTeleportMod : Mod
 
     private string? CheckMapPermission(MapActionRequest request)
     {
-        var id = Guid.TryParseExact(request.Argument, "N", out var nonce) ? nonce.ToString("N") : "invalid";
+        var id = TravelRequest.Parse(request.Action, request.Argument)?.Id.ToString("N") ?? "invalid";
         Context.Log.Info($"Server received map request id={id}, action={request.Action}, hosted={request.Hosted}.");
         var refusal = MapPermission.Admin.Check(request);
         Context.Log.Info($"Server map permission id={id}, admin={refusal is null}.");
@@ -110,12 +122,13 @@ public sealed class EmbervaleTeleportMod : Mod
 
     private async Task<MapActionResult> Handle(MapActionRequest request, bool viaMap)
     {
-        if (!Guid.TryParseExact(request.Argument, "N", out var nonce) || nonce == Guid.Empty)
+        if (TravelRequest.Parse(request.Action, request.Argument) is not { } travel)
         {
             Context.Log.Info("Server preflight refused an invalid request ID.");
             return MapActionResult.Refuse("Invalid request ID.");
         }
 
+        var nonce = travel.Id;
         MapActionResult Report(MapActionResult result)
         {
             Context.Log.Info($"Server reply id={nonce:N}, action={request.Action}, status={result.Status}. {result.Reason ?? result.Message}");
@@ -139,7 +152,7 @@ public sealed class EmbervaleTeleportMod : Mod
         // Use the same server-resolved identity for the chat and map paths.
         var sender = player.SteamId != 0 ? (player.SteamId, Guid.Empty, EntityId.None) :
             player.HasCharacter ? (0UL, player.CharacterId, EntityId.None) : (0UL, Guid.Empty, request.Player);
-        var movement = request.Action == MoveActionId;
+        var movement = request.Action is TravelRequest.Action or TravelRequest.LegacyAction;
         var movementUncertain = false;
         var admission = _requests.Admit(session, sender, nonce, movement);
         if (admission != Admission.Accepted)
@@ -167,7 +180,7 @@ public sealed class EmbervaleTeleportMod : Mod
             if (movement)
             {
                 bool Current() => PlayerIsCurrent() && Allowed() && Available();
-                return Report(await Move(request, nonce, Current, value => movementUncertain = value));
+                return Report(await Move(request, travel, Current, value => movementUncertain = value));
             }
             var search = new TerrainSearchResult(TerrainSearchStatus.Unresolved);
             var terrain = await Preflight.Resolve(x, z, PlayerIsCurrent, Allowed, Available,
@@ -228,60 +241,128 @@ public sealed class EmbervaleTeleportMod : Mod
         }
     }
 
-    private async Task<MapActionResult> Move(MapActionRequest request, Guid nonce, Func<bool> current, Action<bool> uncertain)
+    private async Task<MapActionResult> Move(MapActionRequest request, TravelRequest travel, Func<bool> current, Action<bool> uncertain)
     {
         if (!Capabilities.Is("kiln.build") || !Teleport.Available || !Capabilities.Is("build.read") || Build.Grid is not { } grid)
             return MapActionResult.Fail("Server terrain or teleport service unavailable.");
+        var nonce = travel.Id;
+        var mode = _serverConfig.Value.LandingValidation;
+        var radiusLimit = Math.Clamp(_serverConfig.Value.NearbyLandingRadius, 0, 5);
+        var budget = new LandingBudget();
+        var started = Environment.TickCount64;
+        var until = started + Math.Min(6000, (long)request.TimeLeft.TotalMilliseconds - 3500);
+        bool Active() => current() && Environment.TickCount64 < until && Teleport.Available && Capabilities.Is("build.read") && Capabilities.Is("kiln.build");
         var x = request.Position.X;
         var z = request.Position.Z;
-        var mode = _serverConfig.Value.LandingValidation;
-        var until = Environment.TickCount64 + Math.Min(6000, (long)request.TimeLeft.TotalMilliseconds - 3500);
-        bool Active() => current() && Environment.TickCount64 < until;
-        var halfWidth = mode == LandingMode.Strict ? 0.4 : 0;
-        var box = Build.BoxBetween(new(x - halfWidth, Math.Max(0, grid.Origin.Y), z - halfWidth),
-            new(x + halfWidth, 1500, z + halfWidth));
-        bool Inside(CellBox area) => !area.IsEmpty && area.X >= 0 && area.Z >= 0 &&
-            area.End.X <= grid.CellsX && area.End.Z <= grid.CellsZ && area.SizeY <= 4096 && area.Count <= 100000;
-        if (!Inside(box)) return MapActionResult.Refuse("Landing outside supported terrain grid.");
+        Context.Log.Info($"Resolve id={nonce:N}, method={travel.Method}, click=({x},{z}), marker={travel.Marker}, mode={mode}, remaining={request.TimeLeft.TotalMilliseconds:F0}ms.");
 
-        ColumnReading Read(CellBox area, double clearance, double variation)
+        async Task<LandingResult> ResolveAt(double targetX, double targetZ, double? markerY)
         {
-            if (!Inside(area)) return new(null, "OutsideGrid");
-            if (!Build.IsLoaded(area) || !Build.TryRead(area, out var voxels)) return new(null, "WaitingForTiles", true);
-            return LandingColumn.Surface(Array.ConvertAll(voxels, v => v.Raw), area.SizeX, area.SizeY, area.SizeZ,
-                Build.CornerOf(area.Min).Y, grid.CellSize, clearance, variation);
+            var strict = mode == LandingMode.Strict;
+            long nextRead = 0;
+            var radius = strict ? 0.4 : grid.CellSize * LandingColumn.RelaxedHalfWidthCells;
+            var full = Build.BoxBetween(new(targetX - (strict ? radius : 0), Math.Max(0, grid.Origin.Y), targetZ - (strict ? radius : 0)),
+                new(targetX + (strict ? radius : 0), 1500, targetZ + (strict ? radius : 0)));
+            bool Inside(CellBox area) => !area.IsEmpty && area.X >= 0 && area.Z >= 0 &&
+                area.End.X <= grid.CellsX && area.End.Z <= grid.CellsZ &&
+                area.SizeY <= 4096 && area.Count <= 100000;
+
+            ColumnReading Read(CellBox area, double clearance, double variation)
+            {
+                if (!Inside(area)) return new(null, "OutsideGrid");
+                if (!budget.TryReadArea()) return new(null, "VoxelReadLimit");
+                if (!Build.IsLoaded(area))
+                {
+                    nextRead = Environment.TickCount64 + 75;
+                    return new(null, "WaitingForTiles", true);
+                }
+                if (!Build.TryRead(area, out var voxels)) return new(null, "TerrainReadUnavailable", true);
+                return LandingColumn.Surface(Array.ConvertAll(voxels, v => v.Raw), area.SizeX, area.SizeY, area.SizeZ,
+                    Build.CornerOf(area.Min).Y, grid.CellSize, clearance, variation);
+            }
+
+            ColumnReading Patch(double y)
+            {
+                var step = 2 * grid.CellSize;
+                var patch = Build.BoxBetween(new(targetX - radius, y - step - grid.CellSize, targetZ - radius),
+                    new(targetX + radius, y + step + 2, targetZ + radius));
+                return Read(patch, 2, step);
+            }
+
+            var top = full.End.Y;
+            ColumnReading ReadLanding()
+            {
+                var column = strict ? Read(full, 2.5, 0.5) : markerY is { } hint && Math.Pow(targetX - x, 2) + Math.Pow(targetZ - z, 2) <= 4 ? Patch(hint) :
+                    LandingColumn.ReadCenter(full.Y, ref top,
+                        (low, height) => Read(full with { Y = low, SizeY = height }, 0, 0), Patch);
+                return markerY.HasValue && column.Y.HasValue && Math.Abs(column.Y.Value - markerY.Value) > 0.75
+                    ? new(null, "MarkerElevationMismatch") : column;
+            }
+
+            var deadline = markerY.HasValue ? Math.Min(until, Environment.TickCount64 + 500) : until;
+            bool WithinBudget() => Active() && Environment.TickCount64 < deadline;
+            async Task<TerrainPoint?> FindGround(double fromY)
+            {
+                var budget = Math.Min(350, deadline - Environment.TickCount64);
+                if (budget <= 0 || !WithinBudget()) return null;
+                var query = request with { Position = new(targetX, 0, targetZ) };
+                Context.Log.Info($"FindGroundAsync begin id={nonce:N}, fromY={fromY}, budget={budget}ms.");
+                var point = await query.FindGroundAsync(fromY, TimeSpan.FromMilliseconds(budget));
+                Context.Log.Info($"FindGroundAsync end id={nonce:N}, result={point?.ToString() ?? "null (see kiln.map debug)"}.");
+                return point is { } p ? new(p.X, p.Y, p.Z) : null;
+            }
+            TerrainRayReply Query(TerrainRay ray)
+            {
+                var result = Cast(ray);
+                Context.Log.Info($"Ground ray id={nonce:N}, from={ray.From}, to={ray.To}, ok={result.Ok}, reason={result.Reason}, hit={result.Hit}.");
+                return result;
+            }
+            async Task NextRead()
+            {
+                do { await Context.Scheduler.NextTick(); }
+                while (WithinBudget() && Environment.TickCount64 < nextRead);
+            }
+            return await LandingColumn.Resolve(mode, targetX, targetZ, WithinBudget, ReadLanding, Query, NextRead, FindGround, budget);
         }
 
-        ColumnReading ReadPatch(double y)
-        {
-            var radius = grid.CellSize * LandingColumn.RelaxedHalfWidthCells;
-            var step = 2 * grid.CellSize;
-            var patch = Build.BoxBetween(new(x - radius, y - step - grid.CellSize, z - radius),
-                new(x + radius, y + step + 2, z + radius));
-            return Read(patch, 2, step);
-        }
-
-        var top = box.End.Y;
-        ColumnReading ReadLanding() => mode == LandingMode.Strict ? Read(box, 2.5, 0.5) :
-            LandingColumn.ReadCenter(mode, box.Y, ref top,
-                (low, height) => Read(box with { Y = low, SizeY = height }, 0, 0), ReadPatch);
-
-        var landing = await LandingColumn.Resolve(mode, x, z, Active, ReadLanding, Cast,
-            async () => await Context.Scheduler.NextTick());
-        Context.Log.Info($"Landing id={nonce:N}, mode={mode}, x={x:F2}, z={z:F2}, reason={landing.Reason}, surface={landing.Point}.");
+        var (source, landing) = await LandingColumn.Select(x, z, travel.Marker, Active, ResolveAt,
+            reason => Context.Log.Info($"Native marker id={nonce:N}, marker={travel.Marker?.Id}, result={reason}."));
+        var direct = landing.Reason;
+        var nearby = await LandingColumn.SelectNearby(x, z, radiusLimit, landing, Active,
+            async () => await Context.Scheduler.NextTick(), (cx, cz) => ResolveAt(cx, cz, null));
+        var examined = nearby.Examined;
+        landing = nearby.Result;
+        if (examined > 0 && landing.Point.HasValue) source = "nearby-terrain";
+        var displacement = landing.Point is { } selected
+            ? Math.Sqrt(Math.Pow(selected.X - x, 2) + Math.Pow(selected.Z - z, 2)) : double.NaN;
+        Context.Log.Info($"Selection id={nonce:N}, requested=({x},{z}), direct={direct}, nearbyCandidates={examined}, radius={radiusLimit}, displacement={displacement:F2}m, readIterations={budget.Reads}/96, voxelAreas={budget.VoxelReads}/96, completedRays={budget.CompletedRays}/4, refusals={budget.Refusals}/8, helpers={budget.Helpers}/1, elapsed={Environment.TickCount64-started}/{until-started}ms.");
+        Context.Log.Info($"Landing id={nonce:N}, source={source}, mode={mode}, reason={landing.Reason}, surface={landing.Point}.");
         if (landing.Point is not { } surface)
         {
             if (!current()) return MapActionResult.Refuse("Landing request lost its session, permission or service.");
             if (Environment.TickCount64 >= until)
                 return MapActionResult.Refuse($"Landing timed out ({landing.Reason}).");
-            return MapActionResult.Refuse($"Landing refused ({landing.Reason}).");
+            if (examined > 0) return MapActionResult.Refuse("No safe nearby landing was confirmed.");
+            return MapActionResult.Refuse(landing.Reason switch
+            {
+                "BuildingMaterial" => "A building occupies the landing area.",
+                "InsufficientClearance" => "There is too little headroom at the destination.",
+                "TerrainVariation" => "The ground is too uneven for this landing mode.",
+                "MissingSupport" => "The landing area lacks terrain support.",
+                "OccupiedRayOrigin" => "The ground probe started inside solid terrain.",
+                "RayMiss / FindGroundUnresolved" or "RayMiss" => "The server could not confirm a ground crossing.",
+                _ => $"Landing refused ({landing.Reason})."
+            });
         }
         if (!Active() || !Teleport.Available) return MapActionResult.Refuse("Landing request expired or unavailable.");
-        return await MoveAndObserve(request.Player, TeleportMovement.Destination(surface), nonce, current, uncertain);
+        var outcome = await MoveAndObserve(request, TeleportMovement.Destination(surface), nonce, current, uncertain);
+        return outcome.Ok && source == "nearby-terrain"
+            ? MapActionResult.Done($"Landed on nearby terrain ({displacement:F1} m away).") : outcome;
     }
 
-    private async Task<MapActionResult> MoveAndObserve(EntityId entity, TerrainPoint destination, Guid nonce, Func<bool> current, Action<bool> uncertain)
+    private async Task<MapActionResult> MoveAndObserve(MapActionRequest request, TerrainPoint destination, Guid nonce, Func<bool> current, Action<bool> uncertain)
     {
+        var entity = request.Player;
         TerrainPoint? Read() => World.TryGetPosition(entity, out var p) ? new(p.X, p.Y, p.Z) : null;
         if (!current() || Read() is not { IsFinite: true } start)
             return MapActionResult.Refuse("The requesting player is no longer available.");
@@ -294,7 +375,18 @@ public sealed class EmbervaleTeleportMod : Mod
             move.Flags != TeleportFlags.None, move.Entity == entity, new(move.Position.X, move.Position.Y, move.Position.Z));
         var immediate = TeleportMovement.Verify(destination, arrival, Read());
         Context.Log.Info($"Move id={nonce:N}, native={move}, immediate={immediate}.");
-        if (!move.Moved || move.Entity != entity) return MapActionResult.Fail($"Landing unverified ({immediate}, {move.Flags}).");
+        if (!move.Moved) return MapActionResult.Fail($"Teleport refused: {move.Reason}");
+        if (move.Entity != entity) return MapActionResult.Fail("Teleport returned a different player.");
+        if (immediate == MovementResult.Arrived && request.Action == TravelRequest.Action)
+        {
+            var id = nonce.ToString("N");
+            if (request.Hosted) Client.Post(() => _gesture?.MovementAccepted(id));
+            else
+            {
+                try { Context.Log.Info($"Movement notice id={id}, sent={_notices?.SendTo(entity, new MovementNotice(id))}."); }
+                catch (InvalidOperationException error) { Context.Log.Warn($"Movement notice id={id} unavailable: {error.Message}"); }
+            }
+        }
         var began = Environment.TickCount64;
         var result = await TeleportMovement.Observe(start, destination, current, Read, () => Environment.TickCount64 - began,
             async () => await Context.Scheduler.NextTick(),

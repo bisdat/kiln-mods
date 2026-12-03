@@ -37,16 +37,18 @@ jobs:
         run: dotnet run --project tests/embervale-teleport -c Release
       - name: Build and package with the verified official SDK
         run: bash scripts/build.sh EmbervaleTeleport
+      - name: Exercise pinned Kiln native map control and hover fixtures
+        run: bash .kiln-upstream/native/core/tests/test-ui-map.sh
       - name: Verify ZIP and manifest
-        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.6.zip
+        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.7.zip
       - name: Record package and provenance checksums
         working-directory: bin/Release
-        run: sha256sum embervale-teleport-0.1.6.zip kiln-sdk-provenance.json > SHA256SUMS
+        run: sha256sum embervale-teleport-0.1.7.zip kiln-sdk-provenance.json > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: embervale-teleport-0.1.6
+          name: embervale-teleport-0.1.7
           path: |
-            bin/Release/embervale-teleport-0.1.6.zip
+            bin/Release/embervale-teleport-0.1.7.zip
             bin/Release/kiln-sdk-provenance.json
             bin/Release/SHA256SUMS
           if-no-files-found: error

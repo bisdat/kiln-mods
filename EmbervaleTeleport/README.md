@@ -1,51 +1,69 @@
-# Embervale Teleport v0.1.6
+# Embervale Teleport 0.1.7
 
-Gameplay test candidate for administrator map travel. Both gestures and sustained arrival verification passed hosted gameplay checks in v0.1.5. Gameplay acceptance for the new validation modes is pending.
+Administrator travel from the Enshrouded world map. Requires Kiln 0.2.0-dev.32.12 / API 0.2.40. Import `embervale-teleport-0.1.7.zip` into Kiln Library with the game stopped. Select 0.1.7 on the host and client to use the native marker and map-close features. Retain the gameplay-accepted 0.1.6 package in the Library for rollback.
 
-## Install or remove
+**Mouse:** Right-click for the game's normal marker, waypoint and ping actions. To teleport, point at the destination and hold **Shift + left mouse** for one second. Release early or press Escape to cancel.
 
-Use Kiln **0.2.0-dev.32.10**, Mod API **0.2.38** (Enshrouded client build **27063612**). With the game or server stopped, import `embervale-teleport-0.1.6.zip` into Kiln Library and enable version 0.1.6 in the profile you launch. Enable the same version on the host and on each client that will initiate travel. A local host uses the mod for both roles. Greeneye and ShroudForge are not required. To remove it, stop the session, disable the mod in each affected profile, then remove the package from the Library if desired.
+**Controller:** Pan the map until the small aiming square sits over your destination. Press the right stick **in** (RS), hold for one second, then release. Release early or press **B** during the countdown to cancel. You can aim the square at a visible marker or empty ground. Kiln exposes mouse hover identity only, so controller aim selects ground coordinates. The square appears during controller navigation. Progress appears during the hold. To change RS, open **Kiln → Keys → Embervale Teleport → Hold to teleport on the map**, select the controller column and press your new button or chord. Release the buttons and return to the map. The new binding works immediately. Choose **Unbound** to disable controller teleport. Stay still for three seconds after moving.
 
-## Teleport from the world map
+## Multiplayer compatibility
 
-- Right-click empty ground and select **Teleport here**.
-- Alternatively, hold **Shift + left mouse** on empty ground for one second. The HUD shows percentage progress. Moving the pointer leaves the destination at the initial press. Release either key or button early, press Escape, close the map or lose focus to cancel the countdown.
-- Once the action is submitted, close the map manually. Stay still for three seconds while the host verifies arrival. Automatic closing awaits a Kiln API. [Upstream issue #178](https://github.com/frostdev-ops/kiln/issues/178)
+| Client | Server | Expected behaviour |
+|---|---|---|
+| 0.1.7 | 0.1.7 | Install the revised ZIP on both sides for controller requests. All gestures use the versioned movement action, marker validation and optional native map close. |
+| 0.1.6 | 0.1.7 | The host accepts the legacy GUID-only action and validates the clicked ground with its own policy. The client closes the map manually. |
+| 0.1.7 | 0.1.6 | Kiln rejects the unknown action before movement. The client asks for server version 0.1.7 and leaves the map open. There is no second request. |
+| Mod absent | 0.1.7 | The client mod is optional. The player can join without its teleport gestures. |
 
-The host checks the requesting player's administrator permission, including before movement. A visible menu or completed countdown does not grant permission.
+Both supported movement paths share the server's administrator, session, replay, terrain and arrival checks. Mixed-version behaviour has been checked against the protocol and in simulations. Joined-client gameplay acceptance is pending.
 
-## Landing and authority
+## Configuration
 
-The client captures the click pixel, checks it against the captured map view and sends the selected X/Z. The server identifies the sender, checks admin rights, serializes requests for that player and rejects replays. Both map gestures use the same movement handler.
+Kiln manages the following entries in the active profile. Restart the mod for entries marked restart. Other changes apply to subsequent requests when Kiln reloads the config. The host snapshots its validation policy per request.
 
-Set **LandingValidation** in Kiln's Embervale Teleport server configuration (`embervale-teleport-server.json`, entry `landingValidation`). The host reads the policy once per request. Joined clients send only the target and request ID.
+| File | JSON key | Default | Effect |
+|---|---|---|---|
+| embervale-teleport-client.json | `closeMapOnTeleport` | true | Close the captured screen after the host verifies the native move and immediate server position. Kiln waits up to five seconds for button release. A refusal is logged and consumes the close attempt. |
+| embervale-teleport-client.json | `preferNativeMarkerHeight` | true | Try the game marker in the initiating click snapshot. A missing height, unsuitable landing or marker outside the projection tolerance (maximum 24 m) falls back to the clicked X/Z. Kiln-added markers remain outside the ground action. |
+| embervale-teleport-client.json | `allowUnclippedMapTargets` | true | Accept clicks inside the map projection and client window when the visible clip is unavailable. Requires mod restart. |
+| embervale-teleport-server.json | `landingValidation` | Balanced | Choose Balanced or Strict below. Existing Relaxed and Minimal configuration values both load as Balanced. |
+| keybinds.json (client) | `embervale-teleport.controller` | Pad:RS | Change this in **Kiln → Keys**. Choose a controller button, a shoulder/trigger chord, or Unbound. B as the final button is reserved for cancellation. Keyboard selections on this row have no teleport action. Kiln saves the choice across restarts. Requires an XInput controller, including Steam Input in XInput mode. |
+| embervale-teleport-client.json | `mouseModifier` | Shift | Live. Choose Shift, Ctrl or Alt in the mod settings. Hold the chosen modifier with left mouse. |
+| embervale-teleport-client.json | `rebindNativeMenu` | false | Live. True puts **Teleport here** on plain right-click and moves the game's menu to **Shift + right-click**. Plain right-drag then belongs to the popup. Left-drag pans. Other mods can override the native binding. |
+| embervale-teleport-server.json | `nearbyLandingRadius` | 5 | Integer metres, clamped to 0–5 by the host. Zero disables nearby landing. |
 
-| Mode | Terrain required before moving |
-| --- | --- |
-| **Relaxed** (default) | Resolve the center elevation, then check a patch one cell wide (0.5 × 0.5 m on this build). Require terrain support in each touched column, four cells (2 m) of clearance and at most two cells (1 m) of variation. Confirm the center with one short ray. |
-| **Strict** | Apply the v0.1.5 full-height read over X/Z ±0.4 m. Every touched column needs support, 2.5 m of clearance and at most 0.5 m of variation. Repeat on a later tick and require stable elevations and identical ray material and voxel. |
-| **Minimal** | Resolve the top terrain elevation in the center column and confirm it with one short ray. Adjacent slopes and footprint clearance do not affect admission. |
+| Host check | Balanced | Strict |
+|---|---|---|
+| Terrain footprint | Center column from sky in bands of 256 cells, then patch of ±½ cell. For hints within 2 m, measure the local patch directly. More distant markers also require the sky-down scan. | Entire column from sky over X/Z ±0.4 m, including marker candidates. |
+| Minimum overhead clearance across footprint | 2 m | 2.5 m |
+| Maximum height variation | Two cells (1 m at 0.5 m/cell) | 0.5 m |
+| Ray confirmation | One geometrically valid crossing agreeing with terrain within 0.75 m | Two on separate ticks. Both column and ray elevations must repeat within 0.25 m, with identical material and voxel. |
 
-Relaxed and Minimal scan the center from the sky downward in bands of up to 256 cells. A missing band waits for residency within the request budget. The scan stops at the first surface, so cells beneath it need no further read. Terrain height includes partial voxel fill. Building fill represents paint, so building material in the scanned approach, even at zero fill, cannot establish a terrain landing. The short ray must cross the measured surface from above and report a positive distance consistent with its endpoints. Water and full prop colliders are outside the voxel contract. [Kiln voxel representation](https://github.com/frostdev-ops/kiln/blob/81c413cf289ea46551a58568d5f09682e2bbcc49/managed/services/Kiln.Build/Types.cs)
+A marker is a height hint. The host checks its footprint, requires measured terrain within 0.75 m of the recorded height and independently checks the ground ray. Both policies reject invalid coordinates, origin hits, missing support, unknown or building material, stale requests and unauthorized players. Both use the native walkable-ground search, replication checkpoint, immediate transform verification and sustained arrival checks. A late rollback can still be reported after the map closes.
 
-The smaller patch and two-cell tolerance allow ordinary uneven ground. The native search can find walkable ground roughly 10 m above or below the target and reports a raw-target fallback when it fails. The mod keeps the clicked X/Z instead of searching outward across possible walls or ledges. The six-second terrain ceiling reserves 3.5 seconds of the request budget for movement and observation. [Native teleport contract](https://github.com/frostdev-ops/kiln/blob/81c413cf289ea46551a58568d5f09682e2bbcc49/managed/services/Kiln.World/Teleport.cs)
+## Gameplay acceptance and rollback
 
-The server calls Kiln's native teleport with walkable-ground search and a replication checkpoint. It checks the returned entity, flags, position and live server transform, then samples the server transform at 100, 500, 1000, 2000 and 3000 ms. Each accepted sample must be within 1 m of the verified destination. A missed sample, observed rollback, unexplained drift or a raw-target result prevents a success reply. A move can have happened even if verification fails. The check never locks the character or repeatedly moves it back. The client independently logs its published transform for comparison. A native move already submitted has no cancellation parameter and can outlast the client's request.
+1. Right-click the map and choose **Create Marker**. Try **Send Ping**, **Set Waypoint**, selecting a marker and right-dragging to pan. Repeat marker creation using only the controller and the game's normal map prompts.
+2. Hold Shift + left mouse on empty terrain for one second. Repeat across the map. Expect one move and the original map to close after arrival. Release early on another attempt. Expect to stay in place with the map open.
+3. For the optional **Teleport here** menu, enable `rebindNativeMenu` and try plain right-click. Confirm Shift + right-click still offers the native actions. Restore the default to use normal right-click again.
+4. Using only the controller, pan the teleport square over visible open terrain. Hold RS until the countdown finishes, then release. Repeat with early release and with B halfway through. The cancelled attempts should leave you in place on the same map. Verify panning, zooming, marker selection, waypoints, ping, normal map closing and gameplay buttons.
+5. At two zoom levels, point at the edge of a native marker on open terrain and use the mouse hold. Try a building-associated marker near its edge, then the middle of a broad roof. A valid exact landing takes priority. An obstructed click may put you on checked terrain up to 5 m away with a nearby-landing message. If the search fails, expect a refusal and an open map. Direct constructed landings are unsupported. With the controller, visually place the square at the pin and repeat.
+6. Repeat flat, uneven and obstructed destinations in Balanced and Strict. Set the host radius to zero and repeat the obstruction. Turn off `closeMapOnTeleport` on the client and confirm successful travel leaves the map open. Restore your settings.
+7. With closing enabled, close and reopen the map during a submitted request. The replacement map must stay open. Try holding the controller activation through arrival, then release within five seconds. A longer hold leaves the map open. Check for a single move, normal controls and sustained arrival.
+8. Switch from mouse to controller and back. Check that only controller navigation shows the idle square and that progress disappears after cancel or submission. In Keys, use Listening to select LT, RT, LS and a shoulder chord in turn. Release it, return to the map and check the old button, the new chord, early release and B. Change the mouse modifier and the optional native menu in mod settings during the same session. Confirm your controller choice still works after leaving Settings and restarting the game. Select Unbound, restart again and check that neither RS nor the last chord starts a countdown. Restore your preferred binding in Keys.
+9. In joined play, repeat as admin and non-admin, and check the version combinations above. A denial leaves the player and map in place. No developer commands are needed.
 
-## Troubleshooting
+The owner completed gameplay testing and accepted the corrected 0.1.7 package. For rollback, stop the game and select the retained 0.1.6 Library package on the host and participating clients.
 
-- If the menu or countdown is missing, check the client and host profile versions. Check the Kiln client log for map capabilities, menu registration, overlay and pointer ownership.
-- For a refusal, find the request ID in the host log. The landing entry includes mode, target and reason, such as `BuildingMaterial`, `TerrainVariation`, `WaitingForTiles` or `OccupiedRayOrigin`. As an administrator, run `/embervale-preflight` in chat for a read-only ray diagnostic at your **current** X/Z. Travel uses the independent footprint and ray checks above. [Upstream ground-query issue #177](https://github.com/frostdev-ops/kiln/issues/177)
-- For an unexpected arrival or drift warning, capture the clicked landmark and match the request ID, projected target, server samples and client trace in the two logs. Moving during observation can produce a conservative failure. A refusal before movement and a failed observation after movement have different consequences.
+## Build and verification
 
-## Build and regressions
-
-In the kiln-build Distrobox, run the following from the repository root.
+From the repository root in kiln-build:
 
 ```bash
 dotnet run --project tests/embervale-teleport -c Release
 bash scripts/build.sh EmbervaleTeleport
-python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.6.zip
+python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.7.zip
+bash .kiln-upstream/native/core/tests/test-ui-map.sh
 ```
 
-The review build passed 266 managed assertions, including footprint support and clearance, occupied ray origins, delayed residency, interrupted sessions, permissions, gestures, replay handling, native flags and sustained-arrival outcomes. The package verifier checks ZIP integrity, its four entries, the manifest identity and credits. These tests use simulated inputs.
+See the [investigation and incremental changelog](INVESTIGATION-0.1.7.md).

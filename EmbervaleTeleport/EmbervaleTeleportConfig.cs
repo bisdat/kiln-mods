@@ -2,8 +2,22 @@ using Kiln;
 
 namespace EmbervaleTeleport;
 
+public enum MouseHoldModifier { Shift, Ctrl, Alt }
+
 public sealed class EmbervaleTeleportConfig
 {
+    [Comment("Close the initiating map after the host confirms native movement.")]
+    public bool CloseMapOnTeleport { get; set; } = true;
+
+    [Comment("Try the captured native game marker height when the server can validate it.")]
+    public bool PreferNativeMarkerHeight { get; set; } = true;
+
+    [Comment("Left mouse teleport hold modifier. Shift, Ctrl or Alt.")]
+    public MouseHoldModifier MouseModifier { get; set; } = MouseHoldModifier.Shift;
+
+    [Comment("Move the native mouse menu to Shift+right-click and offer Teleport here on plain right-click.")]
+    public bool RebindNativeMenu { get; set; }
+
     [RequiresRestart]
     [Comment("Allow world-map clicks when Kiln cannot supply a clipped frame. Native widgets may overlap the projected map.")]
     public bool AllowUnclippedMapTargets { get; set; } = true;
@@ -11,12 +25,15 @@ public sealed class EmbervaleTeleportConfig
 
 public sealed class EmbervaleTeleportServerConfig
 {
-    private LandingMode _mode = LandingMode.Relaxed;
+    [Comment("Nearby terrain search radius in metres (0 to 5). Candidate spacing is 2.5 metres.")]
+    public int NearbyLandingRadius { get; set; } = 5;
 
-    [Comment("Relaxed checks a small terrain patch and a ground ray. Strict requires the v0.1.5 level footprint and two matching rays. Minimal checks only center terrain elevation and one ground ray.")]
+    private LandingMode _mode = LandingMode.Balanced;
+
+    [Comment("Balanced checks a supported patch and one ray. Strict checks a larger footprint and two matching rays. Legacy Relaxed and Minimal map to Balanced.")]
     public LandingMode LandingValidation
     {
         get => _mode;
-        set => _mode = Enum.IsDefined(value) ? value : LandingMode.Relaxed;
+        set => _mode = value == LandingMode.Strict ? value : LandingMode.Balanced;
     }
 }

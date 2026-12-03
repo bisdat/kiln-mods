@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("package", type=Path)
-parser.add_argument("--sdk-version", default="0.2.0-dev.32.10")
+parser.add_argument("--sdk-version", default="0.2.0-dev.32.12")
 args = parser.parse_args()
 package = args.package
 root = Path(__file__).resolve().parents[2]
@@ -26,8 +26,8 @@ expected_files = {
 }
 expected_manifest = {
     "id": "embervale-teleport",
-    "version": "0.1.6",
-    "apiVersion": "0.2.38",
+    "version": "0.1.7",
+    "apiVersion": "0.2.40",
     "side": "both",
     "clients": "none",
     "entryAssembly": "EmbervaleTeleport.dll",
@@ -47,7 +47,7 @@ with ZipFile(package) as archive:
     build = manifest.get("kilnBuild", {})
     if not build.get("version", "").startswith(args.sdk_version + "+") or not build.get("api"):
         raise SystemExit(f"Unexpected SDK build identity: {build}")
-    if args.sdk_version == "0.2.0-dev.32.10" and build["api"] != "0.2.38":
+    if args.sdk_version == "0.2.0-dev.32.12" and build["api"] != "0.2.40":
         raise SystemExit(f"Unexpected pinned SDK API: {build}")
     for name, source in (("LICENSE", root / "LICENSE"),
                          ("THIRD_PARTY_LICENSES.txt", root / "EmbervaleTeleport/THIRD_PARTY_LICENSES.txt")):
