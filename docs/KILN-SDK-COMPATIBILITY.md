@@ -15,7 +15,7 @@ remain the required CI gates for their own mod releases.
 ## Coverage
 
 The SDK build matrix contains Survival QoL, Endless Chests, NoClip Toggle,
-Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup, Embervale Teleport and Survivor Crafting Warehouse. The Warehouse candidate is checked in the SDK matrix and kept out of automatic release assets.
+Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup, Embervale Teleport and Survivor Crafting Warehouse. The compatibility prerelease includes the Warehouse ZIP and its SDK provenance.
 Enhanced Fishing Rod runs its data-only contract tests and packages its ZIP
 as a workflow artifact, not an SDK-built prerelease asset. This check must
 pass before publication or caching. BuildingToolsKiln and Rubble Remover are retired; archived projects remain

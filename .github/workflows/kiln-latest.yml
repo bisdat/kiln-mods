@@ -261,6 +261,7 @@ jobs:
               "GemForgeStorage": "gemforge-magic-storage-*.zip",
               "EmbervaleTeleport": "embervale-teleport-*.zip",
               "BaseCleanup": "base-cleanup-*.zip",
+              "SurvivorWarehouseDiagnostic": "survivor-warehouse-diagnostic-*.zip",
           }
           version = os.environ["KILN_RELEASE_VERSION"]
           tag = os.environ["KILN_RELEASE_TAG"]
@@ -337,7 +338,7 @@ jobs:
           body: |
             Automated compatibility build for **official Kiln ${{ needs.check.outputs.release_tag }}**.
 
-            - **Mods built:** Survival QoL, Endless Chests, NoClip Toggle, Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup and Embervale Teleport. Survivor Crafting Warehouse was checked as a candidate artifact. Enhanced Fishing Rod passed its separate data-only packaging check (workflow artifact only). BuildingToolsKiln and Rubble Remover are retired.
+            - **Mods built:** Survival QoL, Endless Chests, NoClip Toggle, Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup, Embervale Teleport and Survivor Crafting Warehouse. Enhanced Fishing Rod passed its separate data-only packaging check (workflow artifact only). BuildingToolsKiln and Rubble Remover are retired.
             - **SDK fingerprint:** ${{ needs.check.outputs.sdk_fingerprint }}
             - **Mod source:** ${{ needs.check.outputs.source_sha }}
             - **Checks:** release tag matches its published Git commit, official NuGet checksums verified, all eight managed builds and contract tests passed; data-only packaging checks passed. Endless Chests canonical JSON item IDs and the 100 audited repairs were validated against this exact Kiln source.
