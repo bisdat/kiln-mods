@@ -602,8 +602,10 @@ Equal(true,(await LastRead()).Reason.StartsWith("ColumnLimit"),"new candidate sh
 Equal(96,shared.Reads,"no extra read");
 
 long padClock = 100;
-using (var aim = new ControllerAim("Pad:LB+LS",true,new Logger(), () => padClock))
+const string controllerId = "embervale-teleport.controller";
+using (var aim = new ControllerAim(true,new Logger(), () => padClock))
 {
+    KeyBindings.Rebind(controllerId,"Pad:LB+LS");
     PadInput.Index = 2;
     var primary = new KeyPress(0x206,KeyMods.PadLB,Controller:2);
     var buttons = PadButtons.LB | PadButtons.LS;
@@ -698,15 +700,16 @@ using (var aim = new ControllerAim("Pad:LB+LS",true,new Logger(), () => padClock
     Equal(true,aim.Take(1,padClock).HasValue,"default R3 reaches dispatch on controller 2");
     Frame();
     Equal<string?>(null,UiDraw.Text,"no instruction after submission");
-    aim.ChangeConfig("Off");
+    KeyBindings.Rebind(controllerId,"None");
     Equal(false,Press(new(0x207,Controller:2)),"live config disable");
-    aim.ChangeConfig("LB+LS");
+    KeyBindings.Rebind(controllerId,"Pad:LB+LS");
     Equal(true,ReferenceEquals(listener,KeyInput.Handler),"rebind reuses the original listener");
     Map.IsOpen=false;
     Equal(false,Press(primary),"gameplay input never consumed");
 }
 // Drive the actual gesture coordinator through client ticks, render frames,
 // pointer events and Map.Clicked. MapActions.Run is the transport boundary.
+KeyBindings.Profile.Clear(); // Start with a new player profile.
 var liveConfig = new ModConfig<EmbervaleTeleportConfig>();
 Map.IsOpen = true;
 Map.View = new MapView();
@@ -755,12 +758,8 @@ using (var gestures = new ClientGesture(new Logger(), liveConfig, () => inputClo
     for(int i=0;i<11;i++) StepFrame(0);
     Equal(1,MapActions.Calls,"ordinary gameplay input never dispatches");
     Map.IsOpen=true;
-    liveConfig.Value.ControllerActivation="LB+LS";
-    Client.Advance();
-    Equal("Pad:LB+LS",liveConfig.Value.ControllerActivation,"live config updates registered chord");
-    KeyBindings.Rebind("embervale-teleport.controller","Pad:RS");
     StepFrame(0);
-    Equal("Pad:RS",liveConfig.Value.ControllerActivation,"interactive change reflected in settings");
+    Equal(KeyChord.Parse("Pad:RS"),KeyBindings.Row!.Key,"fresh profile defaults to R3");
     PadInput.Owner=true;
     Equal(true,KeyInput.Handler!(new(0x207)),"owning callback starts default R3");
     Client.Advance();
@@ -775,11 +774,45 @@ using (var gestures = new ClientGesture(new Logger(), liveConfig, () => inputClo
     Client.Advance();
     for(int i=0;i<10;i++) StepFrame(PadButtons.RS);
     Equal(2,MapActions.Calls,"stalled polls cancel without movement");
+    var listener = KeyInput.Handler;
+    foreach (var selection in new[] { "Pad:LT", "Pad:RT", "Pad:LB+LS", "Pad:LS" })
+    {
+        var chord = KeyChord.Parse(selection);
+        var held = (PadButtons)(1u << (int)(chord.VirtualKey - 0x200));
+        if (chord.Mods == KeyMods.PadLB) held |= PadButtons.LB;
+        KeyBindings.Rebind(controllerId,selection);
+        StepFrame(0);
+        // The reviewed build restored the stale R3 field on the following refresh.
+        liveConfig.Reload("""{"controllerActivation":"Pad:RS"}""");
+        for (int i=0;i<8;i++) StepFrame(0);
+        Equal(chord,KeyBindings.Row!.Key,"Kiln Keys selection survives frames, ticks and legacy settings reload");
+        Equal(false,KeyInput.Handler!(new(0x207)),"previous default passes through");
+        Equal(true,ReferenceEquals(listener,KeyInput.Handler),"same owned listener after remap");
+        var before = MapActions.Calls;
+        Equal(true,KeyInput.Handler!(new(chord.VirtualKey,chord.Mods)),"new controller selection starts hold");
+        PadInput.Owner=true;
+        for (int i=0;i<15;i++) StepFrame(held);
+        Equal(before+1,MapActions.Calls,"new selection dispatches once");
+        StepFrame(0);
+    }
+}
+using (var restarted = new ClientGesture(new Logger(),new(), () => inputClock))
+{
+    Equal(KeyChord.Parse("Pad:LS"),KeyBindings.Row!.Key,"saved LS wins on client restart");
+    KeyBindings.Rebind(controllerId,"None");
+    Ui.Render();
+    Equal(false,KeyInput.Handler!(new(0x206)),"unbound ignores old button");
+}
+using (var restarted = new ClientGesture(new Logger(),new(), () => inputClock))
+{
+    Ui.Render(); Client.Advance();
+    Equal(default(KeyChord),KeyBindings.Row!.Key,"unbound persists across restart and refresh");
+    Equal(false,KeyInput.Handler!(new(0x207)),"unbound ignores default stick");
 }
 var defaults = new EmbervaleTeleportConfig();
 Equal(false,defaults.RebindNativeMenu,"default gives every right-click to the game");
 Equal(MouseHoldModifier.Shift,defaults.MouseModifier,"default keyboard modifier");
-Equal("Pad:RS",defaults.ControllerActivation,"default stick click");
+Equal(true,typeof(EmbervaleTeleportConfig).GetProperty("ControllerActivation") is null,"controller editor absent from Settings");
 Equal(true,defaults.CloseMapOnTeleport,"default native close");
 Equal(5,new EmbervaleTeleportServerConfig().NearbyLandingRadius,"default search radius");
 Equal(4,LandingColumn.Nearby(10,10,1).Count(),"one metre search stays inside radius");

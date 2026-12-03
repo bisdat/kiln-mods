@@ -13,14 +13,11 @@ internal record struct KeyChord(uint VirtualKey, KeyMods Mods)
     public bool IsPad => VirtualKey >= 0x200;
     public static KeyChord Parse(string name) => name switch
     {
-        "Pad:B" => new(0x20d,0), "Pad:RS" => new(0x207,0), "Pad:LB+LS" => new(0x206,KeyMods.PadLB), _ => default
+        "Pad:B" => new(0x20d,0), "Pad:RS" => new(0x207,0), "Pad:LS" => new(0x206,0),
+        "Pad:LT" => new(0x210,0), "Pad:RT" => new(0x211,0),
+        "Pad:LB+LS" => new(0x206,KeyMods.PadLB), "None" => default,
+        _ => throw new ArgumentException(name)
     };
-    public override string ToString() => VirtualKey switch { 0x20d => "Pad:B", 0x207 => "Pad:RS", 0x206 => "Pad:LB+LS", _ => "None" };
-    public static bool TryParse(string name, out KeyChord chord)
-    {
-        chord = Parse(name);
-        return chord.IsPad || name == "None";
-    }
 }
 internal sealed class KeyBinding : IDisposable
 {
@@ -31,11 +28,16 @@ internal sealed class KeyBinding : IDisposable
 internal static class KeyBindings
 {
     internal static KeyBinding? Row;
-    public static KeyBinding Register(string id,string binding,Action? action,string label,string category) =>
-        Row is not null ? throw new Exception("duplicate binding") : Row = new() { Key = KeyChord.Parse(binding) };
+    // Model the profile's saved keys independently of the loaded mod and its settings.
+    internal static readonly Dictionary<string, KeyChord> Profile = new();
+    public static KeyBinding Register(string id,string binding,Action? action,string label,string category)
+    {
+        if (Row is not null || action is not null) throw new Exception("duplicate activation handler");
+        return Row = new() { Key = Profile.GetValueOrDefault(id, KeyChord.Parse(binding)) };
+    }
     public static bool Rebind(string id,string binding)
     {
-        Row!.Key = KeyChord.Parse(binding);
+        Row!.Key = Profile[id] = KeyChord.Parse(binding);
         return true;
     }
 }
@@ -220,8 +222,11 @@ internal static class MapActions
 }
 internal class ModConfig<T> where T:new()
 {
-    public T Value {get;} = new();
-    public void Set(string key,object value) => typeof(T).GetProperty("ControllerActivation")!.SetValue(Value,value);
+    public T Value {get; private set;} = new();
+    public void Reload(string json) => Value = System.Text.Json.JsonSerializer.Deserialize<T>(json,
+        new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+    // Kiln rejects ConfigFile.Set on a client tick, as seen in the gameplay report.
+    public void Set(string key,object value) => throw new InvalidOperationException("This must run on the tick thread");
 }
 internal class ClientPositionTrace : IDisposable
 {

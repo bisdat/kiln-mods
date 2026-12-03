@@ -12,9 +12,6 @@ public sealed class EmbervaleTeleportConfig
     [Comment("Try the captured native game marker height when the server can validate it.")]
     public bool PreferNativeMarkerHeight { get; set; } = true;
 
-    [Comment("Use the Controller column on Kiln’s Keys page to bind Hold to teleport on the map. B is reserved for cancellation. Off disables controller travel.")]
-    public string ControllerActivation { get; set; } = "Pad:RS";
-
     [Comment("Left mouse teleport hold modifier. Shift, Ctrl or Alt.")]
     public MouseHoldModifier MouseModifier { get; set; } = MouseHoldModifier.Shift;
 

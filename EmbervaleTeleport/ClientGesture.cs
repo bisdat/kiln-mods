@@ -18,7 +18,6 @@ internal sealed class ClientGesture : IDisposable
     private readonly KeyListener? _keyboard;
     private readonly HudLine? _countdown;
     private KeyMods _modifier;
-    private string _controllerSetting;
     private bool _rebind;
     private readonly ControllerAim? _controller;
     private MapGameMenuBinding? _nativeBinding;
@@ -41,13 +40,12 @@ internal sealed class ClientGesture : IDisposable
         _log = log;
         _config = config;
         _rebind = config.Value.RebindNativeMenu;
-        _controllerSetting = config.Value.ControllerActivation;
         _modifier = MouseModifier();
         _allowUnclipped = config.Value.AllowUnclippedMapTargets;
         log.Info($"Unclipped map target fallback enabled={_allowUnclipped}.");
         if (Ui.Available)
         {
-            _controller = new ControllerAim(config.Value.ControllerActivation, _allowUnclipped, log, _clock);
+            _controller = new ControllerAim(_allowUnclipped, log, _clock);
             var pointer = KeyInput.Listen(OnPointer, KeyListenFlags.Own | KeyListenFlags.Pointer);
             var keyboard = KeyInput.Listen(OnKeyboard, KeyListenFlags.None);
             log.Info($"Client listeners pointer={pointer.Ok}, owns={pointer.Own}, buttons={pointer.Pointer}, keyboard={keyboard.Ok}.");
@@ -94,14 +92,6 @@ internal sealed class ClientGesture : IDisposable
     private void RefreshSettings()
     {
         lock (_gate) RefreshMouseBinding();
-        if (_controller is not null)
-        {
-            var configured = _config.Value.ControllerActivation;
-            if (configured != _controllerSetting) _controller.ChangeConfig(configured);
-            _controllerSetting = _controller.ConfigValue;
-            if (configured != _controllerSetting)
-                _config.Set("controllerActivation", _controllerSetting);
-        }
         if (_rebind == _config.Value.RebindNativeMenu) return;
         _rebind = _config.Value.RebindNativeMenu;
         _nativeBinding?.Dispose();

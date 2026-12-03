@@ -31,38 +31,18 @@ internal sealed class ControllerAim : IDisposable
     private bool _disposed;
     private static readonly uint CancelButton = KeyChord.Parse("Pad:B").VirtualKey;
 
-    internal ControllerAim(string binding, bool allowUnclipped, Logger log, Func<long>? clock = null)
+    internal ControllerAim(bool allowUnclipped, Logger log, Func<long>? clock = null)
     {
         _clock = clock ?? (() => Environment.TickCount64);
         _log = log;
         _allowUnclipped = allowUnclipped;
-        _binding = KeyBindings.Register(BindingId, ConfigChord(binding), null, "Hold to teleport on the map", "Embervale Teleport");
+        _binding = KeyBindings.Register(BindingId, "Pad:RS", null, "Hold to teleport on the map (controller only, B cancels)", "Embervale Teleport");
         // The Keys page edits the chord. Only our map-scoped owning listener handles input.
         _binding.Consume = false;
         ReadBinding();
         _listener = KeyInput.Listen(Input, KeyListenFlags.Pad | KeyListenFlags.Own);
         if (_listener.Ok && _listener.Pad && _listener.Own) Ui.Frame += Draw;
         log.Info($"Teleport controller binding={_chord}, owned pad listener={_listener.Ok && _listener.Pad && _listener.Own}, reason={_listener.Reason}.");
-    }
-
-    internal string ConfigValue => _binding.Key is { IsPad: true } key && key.VirtualKey != CancelButton ? key.ToString() : "Off";
-
-    private static string ConfigChord(string? value)
-    {
-        var name = value?.Trim() ?? "";
-        if (!name.StartsWith("Pad:", StringComparison.OrdinalIgnoreCase)) name = "Pad:" + name;
-        return KeyChord.TryParse(name, out var chord) && chord.IsPad && chord.VirtualKey != CancelButton
-            ? chord.ToString() : "None";
-    }
-
-    internal void ChangeConfig(string binding)
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            KeyBindings.Rebind(BindingId, ConfigChord(binding));
-            ReadBinding();
-        }
     }
 
     private void ReadBinding()
@@ -76,12 +56,12 @@ internal sealed class ControllerAim : IDisposable
         }
         _chord = next;
         _buttons = 0;
+        _log.Info($"Teleport controller binding changed to {next}.");
         if (!next.IsPad || next.VirtualKey == CancelButton) return;
         _buttons = (PadButtons)(1u << (int)(next.VirtualKey - 0x200));
         foreach (var (mod, button) in new[] { (KeyMods.PadLB, PadButtons.LB), (KeyMods.PadRB, PadButtons.RB),
             (KeyMods.PadLT, PadButtons.LT), (KeyMods.PadRT, PadButtons.RT) })
             if (next.Mods.HasFlag(mod)) _buttons |= button;
-        _log.Info($"Teleport controller binding changed to {next}.");
     }
 
     private static bool MapReady() => Client.InGame && Map.State is { IsOpen: true, Closing: false } && !MapMenu.IsOpen &&
