@@ -10,14 +10,14 @@ internal sealed record MovementNotice(string Id) : INetMessage<MovementNotice>
 
 public sealed class EmbervaleTeleportMod : Mod
 {
-    internal const string MoveActionId = "teleport-landing-v15";
-    internal const string DiagnosticActionId = "teleport-here";
+    internal const string DiagnosticActionId = TravelRequest.DiagnosticAction;
     private readonly RequestLedger<(ulong Account, Guid Character, EntityId Entity)> _requests = new();
     private ModConfig<EmbervaleTeleportServerConfig> _serverConfig = null!;
     private NetChannel? _notices;
     private ClientGesture? _gesture;
     private IDisposable? _diagnosticAction;
     private IDisposable? _moveAction;
+    private IDisposable? _legacyAction;
     private IDisposable? _command;
     private volatile bool _unloading;
 
@@ -29,7 +29,8 @@ public sealed class EmbervaleTeleportMod : Mod
             .Register<MovementNotice>((notice, _) => Client.Post(() => _gesture?.MovementAccepted(notice.Id)), NetDirection.ToClient);
         var permission = MapPermission.Custom(CheckMapPermission);
         _diagnosticAction = MapActions.Handle(DiagnosticActionId, permission, request => Handle(request, viaMap: true));
-        _moveAction = MapActions.Handle(MoveActionId, permission, request => Handle(request, viaMap: true));
+        _moveAction = MapActions.Handle(TravelRequest.Action, permission, request => Handle(request, viaMap: true));
+        _legacyAction = MapActions.Handle(TravelRequest.LegacyAction, permission, request => Handle(request, viaMap: true));
         if (Chat.Available)
         {
             _command = Commands.Register("embervale-preflight", command => _ = RunChatDiagnostic(command),
@@ -53,6 +54,7 @@ public sealed class EmbervaleTeleportMod : Mod
         _gesture?.Dispose();
         _notices?.Dispose();
         _command?.Dispose();
+        _legacyAction?.Dispose();
         _moveAction?.Dispose();
         _diagnosticAction?.Dispose();
         _requests.Close();
@@ -60,7 +62,7 @@ public sealed class EmbervaleTeleportMod : Mod
 
     private string? CheckMapPermission(MapActionRequest request)
     {
-        var id = TravelRequest.Parse(request.Argument)?.Id.ToString("N") ?? "invalid";
+        var id = TravelRequest.Parse(request.Action, request.Argument)?.Id.ToString("N") ?? "invalid";
         Context.Log.Info($"Server received map request id={id}, action={request.Action}, hosted={request.Hosted}.");
         var refusal = MapPermission.Admin.Check(request);
         Context.Log.Info($"Server map permission id={id}, admin={refusal is null}.");
@@ -120,7 +122,7 @@ public sealed class EmbervaleTeleportMod : Mod
 
     private async Task<MapActionResult> Handle(MapActionRequest request, bool viaMap)
     {
-        if (TravelRequest.Parse(request.Argument) is not { } travel)
+        if (TravelRequest.Parse(request.Action, request.Argument) is not { } travel)
         {
             Context.Log.Info("Server preflight refused an invalid request ID.");
             return MapActionResult.Refuse("Invalid request ID.");
@@ -150,7 +152,7 @@ public sealed class EmbervaleTeleportMod : Mod
         // Use the same server-resolved identity for the chat and map paths.
         var sender = player.SteamId != 0 ? (player.SteamId, Guid.Empty, EntityId.None) :
             player.HasCharacter ? (0UL, player.CharacterId, EntityId.None) : (0UL, Guid.Empty, request.Player);
-        var movement = request.Action == MoveActionId;
+        var movement = request.Action is TravelRequest.Action or TravelRequest.LegacyAction;
         var movementUncertain = false;
         var admission = _requests.Admit(session, sender, nonce, movement);
         if (admission != Admission.Accepted)
@@ -359,7 +361,7 @@ public sealed class EmbervaleTeleportMod : Mod
         Context.Log.Info($"Move id={nonce:N}, native={move}, immediate={immediate}.");
         if (!move.Moved) return MapActionResult.Fail($"Teleport refused: {move.Reason}");
         if (move.Entity != entity) return MapActionResult.Fail("Teleport returned a different player.");
-        if (immediate == MovementResult.Arrived)
+        if (immediate == MovementResult.Arrived && request.Action == TravelRequest.Action)
         {
             var id = nonce.ToString("N");
             if (request.Hosted) Client.Post(() => _gesture?.MovementAccepted(id));

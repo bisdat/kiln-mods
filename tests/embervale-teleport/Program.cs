@@ -478,8 +478,8 @@ var clientConfig = new EmbervaleTeleportConfig();
 Equal(true, clientConfig.CloseMapOnTeleport && clientConfig.PreferNativeMarkerHeight, "client defaults");
 var marker = new MarkerHint(123, 11, 20, 761);
 var message = new TravelRequest(Guid.NewGuid(), "hold", marker);
-Equal(message, TravelRequest.Parse(System.Text.Json.JsonSerializer.Serialize(message)), "marker request round trip");
-Equal<TravelRequest?>(null, TravelRequest.Parse("{}"), "reject empty request");
+Equal(message, TravelRequest.Parse(TravelRequest.Action, System.Text.Json.JsonSerializer.Serialize(message)), "marker request round trip");
+Equal<TravelRequest?>(null, TravelRequest.Parse(TravelRequest.Action, "{}"), "reject empty request");
 foreach (var (hint, valid, usable) in new (MarkerHint?, bool, bool)[] {
     (null, false, false), (marker, true, true), (marker, false, true),
     (marker with { Height = null }, false, false), (marker with { Height = 0 }, false, false),
@@ -510,4 +510,55 @@ castCount = 0;
 Equal("InvalidFindGroundResult", (await Retry(y => new(10, y, 20))).Reason, "reject helper origin");
 castCount = 0;
 Equal("RayMiss / FindGroundUnresolved", (await Retry(_ => null)).Reason, "null helper cannot authorize travel");
+// A helper hit can agree with the first column while later observations drift.
+foreach (var mode in new[] { LandingMode.Balanced, LandingMode.Strict })
+{
+    async Task<LandingResult> ConfirmFallback(double[] columns, double[] rayHeights)
+    {
+        var reading = 0;
+        var rayIndex = 0;
+        return await LandingColumn.Resolve(mode, 10, 20, () => true,
+            () => new(columns[reading++], "Measured"), ray =>
+            {
+                if (rayIndex++ == 0) return new(true, null);
+                var y = rayHeights[rayIndex - 2];
+                return new(true, null, new(new(10, y, 20), ray.From.Y - y, 1, 1));
+            }, () => Task.CompletedTask, _ => Task.FromResult<TerrainPoint?>(new(10, 761, 20)));
+    }
+    Equal("FindGroundColumnMismatch", (await ConfirmFallback([761, 762], [])).Reason, "reread drift after helper");
+    Equal("FindGroundRayMismatch", (await ConfirmFallback([761, 761.6], [762])).Reason, "ray agrees only with reread");
+    Equal("ConfirmedAfterFindGround", (await ConfirmFallback([761, 761.2, 761.2], [761.3, 761.3])).Reason,
+        "all evidence agrees after fallback");
+    if (mode == LandingMode.Strict)
+        Equal("FindGroundRayMismatch", (await ConfirmFallback([761, 761.5, 761.6], [761.7, 761.8])).Reason,
+            "second strict ray agrees with first ray but disagrees with helper");
+}
+foreach (var transient in new[] { "BudgetExceeded", "FrameBudget", "NotLoaded", "WorldNotReady" })
+{
+    var attempts = 0;
+    Task<LandingResult> WithRefusals(int refusals) => LandingColumn.Resolve(LandingMode.Strict, 10, 20,
+        () => true, () => new(761, "Measured"), ray => ++attempts <= refusals
+            ? new(false, transient) : FloorHit(ray), () => Task.CompletedTask);
+    Equal("Confirmed", (await WithRefusals(6)).Reason, "six transient refusals still permit two strict readings");
+    Equal(8, attempts, "transient recovery query count");
+    attempts = 0;
+    Equal($"TransientRayLimit ({transient})", (await WithRefusals(100)).Reason, "persistent refusal terminates");
+    Equal(8, attempts, "no late query after refusal cap");
+}
+var attemptsWithChangingMaterial = 0;
+var unstable = await LandingColumn.Resolve(LandingMode.Strict, 10, 20, () => true, () => new(761, "Measured"),
+    ray => ++attemptsWithChangingMaterial % 2 == 1 ? new(false, "FrameBudget") :
+        new(true, null, new(new(10, 761, 20), ray.From.Y - 761, (uint)attemptsWithChangingMaterial, 1)),
+    () => Task.CompletedTask);
+Equal(true, unstable.Reason.StartsWith("RayLimit"), "completed readings remain bounded across transient refusals");
+Equal(8, attemptsWithChangingMaterial, "four completed observations and four refusals");
+var legacyId = message.Id.ToString("N");
+Equal(message.Id, TravelRequest.Parse("teleport-landing-v15", legacyId)!.Id, "0.1.6 GUID accepted by legacy handler");
+Equal<TravelRequest?>(null, TravelRequest.Parse(TravelRequest.Action, legacyId), "current action requires structured arguments");
+Equal<TravelRequest?>(null, TravelRequest.Parse("teleport-landing-v15", System.Text.Json.JsonSerializer.Serialize(message)),
+    "legacy action never interprets JSON");
+Equal("This action requires Embervale Teleport 0.1.7 on the server.",
+    TravelRequest.RefusalMessage($"this server has no map action embervale-teleport:{TravelRequest.Action} (is the mod installed on it?)"),
+    "0.1.6 server has no current action");
+Equal("only an admin may do this", TravelRequest.RefusalMessage("only an admin may do this"), "preserve host denials");
 Console.WriteLine($"PASS: {passed} assertions (managed simulations, no native gameplay).");

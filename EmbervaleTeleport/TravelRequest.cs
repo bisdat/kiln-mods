@@ -12,11 +12,20 @@ internal sealed record MarkerHint(uint Id, double X, double Z, double? Height)
 
 internal sealed record TravelRequest(Guid Id, string Method, MarkerHint? Marker)
 {
-    internal static TravelRequest? Parse(string? argument)
+    internal const string Action = "teleport-landing-v17";
+    internal const string DiagnosticAction = "teleport-here";
+    internal const string LegacyAction = "teleport-landing-v15";
+
+    internal static string RefusalMessage(string? reason) =>
+        reason == $"this server has no map action embervale-teleport:{Action} (is the mod installed on it?)"
+            ? "This action requires Embervale Teleport 0.1.7 on the server."
+            : reason ?? "The request was refused.";
+
+    internal static TravelRequest? Parse(string action, string? argument)
     {
-        if (Guid.TryParseExact(argument, "N", out var id) && id != Guid.Empty)
-            return new(id, "legacy", null);
-        if (argument is null || argument.Length > 512) return null;
+        if (action is LegacyAction or DiagnosticAction)
+            return Guid.TryParseExact(argument, "N", out var id) && id != Guid.Empty ? new(id, "legacy", null) : null;
+        if (action != Action || argument is null || argument.Length > 512) return null;
         try
         {
             var request = JsonSerializer.Deserialize<TravelRequest>(argument);

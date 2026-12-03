@@ -8,6 +8,10 @@ internal readonly record struct LandingResult(TerrainPoint? Point, string Reason
 
 internal static class LandingColumn
 {
+    private const int MaxCompletedRays = 4;
+    private const int MaxTransientRefusals = 8;
+    private const double ElevationTolerance = 0.75;
+
     internal const int BandCells = 256;
     internal const double RelaxedHalfWidthCells = 0.5;
 
@@ -84,9 +88,10 @@ internal static class LandingColumn
         (double Column, TerrainHit Ray)? previous = null;
         var reason = "RequestInactive";
         var reads = 0;
-        var rays = 0;
+        var completedRays = 0;
+        var transientRefusals = 0;
         string? lastRayReason = null;
-        var usedFallback = false;
+        TerrainPoint? fallback = null;
         while (active())
         {
             if (++reads > 96) return new(null, $"ColumnLimit ({reason})");
@@ -96,23 +101,26 @@ internal static class LandingColumn
             {
                 if (column.Y is not { } y) return new(null, reason);
                 if (!double.IsFinite(y) || y is < 0 or > 1500) return new(null, "InvalidElevation");
-                var ray = new TerrainRay(new(x, y + (usedFallback ? 3.5 : 2.5), z), new(x, y - 1.5, z), 0);
+                if (fallback is { } helper && Math.Abs(helper.Y - y) > ElevationTolerance)
+                    return new(null, "FindGroundColumnMismatch");
+                var ray = new TerrainRay(new(x, y + (fallback.HasValue ? 3.5 : 2.5), z), new(x, y - 1.5, z), 0);
                 if (!active()) return new(null, "RequestInactive");
-                if (++rays > 4) return new(null, $"RayLimit ({lastRayReason})");
+                if (completedRays >= MaxCompletedRays) return new(null, $"RayLimit ({lastRayReason})");
                 var reply = cast(ray);
                 if (reply.Ok)
                 {
+                    completedRays++;
                     if (reply.Hit is not { } hit)
                     {
-                        if (usedFallback || findGround is null) return new(null, "RayMiss");
-                        usedFallback = true;
+                        if (fallback.HasValue || findGround is null) return new(null, "RayMiss");
                         var fromY = y + 4;
                         var alternate = await findGround(fromY);
                         if (!active()) return new(null, "RequestInactive");
                         if (alternate is not { } p) return new(null, "RayMiss / FindGroundUnresolved");
-                        if (!p.IsFinite || Math.Abs(p.X - x) > 0.1 || Math.Abs(p.Z - z) > 0.1 ||
-                            fromY - p.Y <= 0.1 || Math.Abs(p.Y - y) > 0.75)
+                        if (!p.IsFinite || p.Y is < 0 or > 1500 || Math.Abs(p.X - x) > 0.1 || Math.Abs(p.Z - z) > 0.1 ||
+                            fromY - p.Y <= 0.1 || Math.Abs(p.Y - y) > ElevationTolerance)
                             return new(null, "InvalidFindGroundResult");
+                        fallback = p;
                         previous = null;
                         await nextTick();
                         continue;
@@ -121,12 +129,15 @@ internal static class LandingColumn
                     if (hit.Distance <= 0.1 || ray.From.Y - hit.Position.Y <= 0.1) return new(null, "OccupiedRayOrigin");
                     if (Math.Abs(hit.Position.X - x) > 0.1 || Math.Abs(hit.Position.Z - z) > 0.1 ||
                         Math.Abs(ray.From.Y - hit.Position.Y - hit.Distance) > 0.02) return new(null, "RayGeometryMismatch");
-                    if (Math.Abs(hit.Position.Y - y) > 0.75) return new(null, "RayElevationMismatch");
+                    if (Math.Abs(hit.Position.Y - y) > ElevationTolerance) return new(null, "RayElevationMismatch");
+                    if (fallback is { } evidence && (Math.Abs(hit.Position.Y - evidence.Y) > ElevationTolerance ||
+                        Math.Abs(hit.Position.X - evidence.X) > 0.1 || Math.Abs(hit.Position.Z - evidence.Z) > 0.1))
+                        return new(null, "FindGroundRayMismatch");
                     if (hit.Position.Y > 1500) return new(null, "InvalidElevation");
                     if (mode != LandingMode.Strict || previous is { } prior && Math.Abs(prior.Column - y) <= 0.25 &&
                         Math.Abs(prior.Ray.Position.Y - hit.Position.Y) <= 0.25 &&
                         prior.Ray.Material == hit.Material && prior.Ray.Voxel == hit.Voxel)
-                        return active() ? new(new(x, Math.Max(y, hit.Position.Y), z), usedFallback ? "ConfirmedAfterFindGround" : "Confirmed") : new(null, "RequestInactive");
+                        return active() ? new(new(x, Math.Max(y, hit.Position.Y), z), fallback.HasValue ? "ConfirmedAfterFindGround" : "Confirmed") : new(null, "RequestInactive");
                     reason = previous.HasValue ? "SuccessiveReadMismatch" : "AwaitingConfirmation";
                     previous = (y, hit);
                 }
@@ -135,6 +146,7 @@ internal static class LandingColumn
                     reason = reply.Reason ?? "RayRefused";
                     if (reason is not ("NotLoaded" or "BudgetExceeded" or "FrameBudget" or "WorldNotReady"))
                         return new(null, reason);
+                    if (++transientRefusals >= MaxTransientRefusals) return new(null, $"TransientRayLimit ({reason})");
                     previous = null;
                 }
             }

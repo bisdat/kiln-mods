@@ -1,8 +1,19 @@
 # Embervale Teleport 0.1.7
 
-Administrator travel from the Enshrouded world map. Requires Kiln 0.2.0-dev.32.12 / API 0.2.40. Import `embervale-teleport-0.1.7.zip` into Kiln Library with the game stopped. Select the same version on the host and each participating client. Retain the gameplay-accepted 0.1.6 package in the Library for rollback.
+Administrator travel from the Enshrouded world map. Requires Kiln 0.2.0-dev.32.12 / API 0.2.40. Import `embervale-teleport-0.1.7.zip` into Kiln Library with the game stopped. Select 0.1.7 on the host and client to use the native marker and map-close features. Retain the gameplay-accepted 0.1.6 package in the Library for rollback.
 
 Choose **Teleport here** from the ground context menu, or hold **Shift + left mouse** for one second. Releasing either input early, pressing Escape, closing the map or losing focus cancels the countdown. Panning and zooming retain their normal controls. Each completed activation submits one admin-checked request. Stay still during the three-second arrival check.
+
+## Multiplayer compatibility
+
+| Client | Server | Expected behaviour |
+|---|---|---|
+| 0.1.7 | 0.1.7 | Both gestures use the versioned movement action, marker validation and optional native map close. |
+| 0.1.6 | 0.1.7 | The host accepts the legacy GUID-only action and validates the clicked ground with its own policy. The client closes the map manually. |
+| 0.1.7 | 0.1.6 | Kiln rejects the unknown action before movement. The client asks for server version 0.1.7 and leaves the map open. There is no second request. |
+| Mod absent | 0.1.7 | The client mod is optional. The player can join without its teleport gestures. |
+
+Both supported movement paths share the server's administrator, session, replay, terrain and arrival checks. Mixed-version behaviour has been checked against the protocol and in simulations. Joined-client gameplay acceptance is pending.
 
 ## Configuration
 

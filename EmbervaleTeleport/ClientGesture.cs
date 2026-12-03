@@ -312,7 +312,7 @@ internal sealed class ClientGesture : IDisposable
             _log.Info($"Request id={requestId} skipped before movement and close: stale world or map.");
             return;
         }
-        const string action = EmbervaleTeleportMod.MoveActionId;
+        const string action = TravelRequest.Action;
         if (_pendingSession == session)
         {
             _log.Info($"Client dispatch id={requestId} refused for action={action}. Another request is pending.");
@@ -367,7 +367,7 @@ internal sealed class ClientGesture : IDisposable
                 if (_disposed || !Client.InGame || Client.ClientWorldSession != session || !Ui.Available)
                     return;
                 var message = result.Ok ? result.Message ?? "The server did not provide details." :
-                    result.Reason ?? "The request was refused.";
+                    TravelRequest.RefusalMessage(result.Reason);
                 Hud.Toast($"Embervale Teleport: {message}", result.Ok ? ToastKind.Success : ToastKind.Warning);
             }
         });
