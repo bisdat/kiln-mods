@@ -629,6 +629,11 @@ using (var aim = new ControllerAim("Pad:LB+LS",true,new Logger(), () => padClock
     Frame();
     Equal(false,aim.Take(1,padClock).HasValue,"unpublished owner waits at first poll");
     PadInput.Owner = true;
+    PadInput.State = PadInput.State with { Buttons = 0, Polls = PadInput.State.Polls + 1 };
+    Equal(false,aim.Take(1,padClock).HasValue,"published claim with an earlier physical sample waits");
+    Ui.Render();
+    Equal<string?>(null,UiDraw.Text,"incomplete acquisition shows no countdown");
+    Frame();
     aim.Take(1,padClock);
     Ui.Render();
     Equal(true,UiDraw.Text?.Contains("%") == true,"countdown visible during confirmed activation");

@@ -207,7 +207,11 @@ internal sealed class ControllerAim : IDisposable
                 return null;
             }
             if (state.Polls == _lastPoll) return null;
-            if (!_confirmedOwnership && !owned) return null;
+            // A claim and the completed physical sample are separate native
+            // reads. Give both time to describe this press. The owned release
+            // callback can cancel immediately during the bounded handshake.
+            if (!_confirmedOwnership && state.Connected && !state.IsDown(PadButtons.B) &&
+                (!owned || !state.IsDown(_buttons))) return null;
             if (!owned || !state.Connected || !state.IsDown(_buttons) || state.IsDown(PadButtons.B))
             {
                 Cancel($"pad={_controller}, connected={state.Connected}, owned={owned}, held={state.Buttons}, required={_buttons}, poll={state.Polls}");
