@@ -32,7 +32,7 @@ Repository documentation and current owner instructions take precedence over ass
 
 - Perform all code implementation and associated documentation and test changes.
 - Inspect the repository and existing implementation before making changes.
-- Consult Kiln MCP for exact API signatures, supported features and capability guards.
+- Follow the [mandatory development workflow](#mandatory-development-workflow) for Kiln-dependent work.
 - Create dedicated feature branches.
 - Perform isolated builds, automated tests and package verification.
 - Report implementation results, limitations and unresolved issues.
@@ -52,7 +52,7 @@ Repository documentation and current owner instructions take precedence over ass
 - Temporary files and test packages: `~/Downloads`.
 - Managed build environment: .NET 10 SDK.
 - Versioned Kiln SDK tools: `~/.local/opt/kiln-sdk/`.
-- API documentation: local, offline Kiln MCP server.
+- API documentation: official Kiln references below and the local, offline Kiln MCP server for version-specific checks.
 
 Reuse the existing environment. Do not recreate the container, reinstall dependencies or rebuild upstream Kiln unnecessarily.
 
@@ -101,16 +101,43 @@ Follow the documented sandbox and approval configuration. Distrobox shares the h
 
 Do not skip acceptance or review stages. Report any stage that cannot be completed.
 
-## Kiln API and compatibility
+## Official Kiln development references
 
-- Use official Kiln SDK packages matching the intended API.
-- Verify downloaded packages against official checksums.
-- Consult Kiln MCP for exact API signatures and capability guards.
-- Verify MCP bundle and API versions using `kiln_status` and `kiln_api`.
-- Do not invent APIs, signatures or capabilities.
-- Documentation describing a capability does not establish its runtime availability.
-- Report unsupported functionality and TestKit limitations explicitly.
-- Prefer established public APIs over internal implementation details.
+The official Kiln agent skill is installed at `~/.codex/skills/kiln-modding/SKILL.md`. Supporting documentation is available under `~/.codex/skills/kiln-modding/references/`.
+
+- [Official Kiln agent skill](https://frostdev.io/kiln/agents)
+- [Official Kiln MCP server](https://frostdev.io/kiln/mcp)
+
+### Mandatory development workflow
+
+For all Kiln-dependent development, compatibility investigations and API reviews:
+
+1. Read and apply the official kiln-modding skill.
+2. Use the official Kiln MCP server when available.
+3. Verify exact API signatures, supported features, capability guards and minimum supported API versions. Do not invent APIs, signatures or capabilities.
+4. Consult official examples, thread-safety requirements and lifecycle contracts.
+5. Review relevant release notes and known limitations. Report unsupported functionality and TestKit limitations explicitly.
+6. Cross-check documentation and MCP findings against the project's pinned SDK and installed runtime.
+7. Prefer supported public Kiln APIs over private game mechanisms and internal implementation details.
+8. Distinguish static source evidence, automated tests and actual gameplay verification.
+
+### Version compatibility
+
+Do not assume that an API documented by the latest skill or MCP server exists in the project's pinned SDK. Documentation describing a capability does not establish its runtime availability.
+
+The pinned SDK, runtime capability checks and verified game-build compatibility remain authoritative for implementation and packaging. Report any discrepancy between documentation, SDK and runtime behaviour.
+
+Use official Kiln SDK packages matching the intended API and verify downloaded packages against official checksums. For the local, offline MCP server, verify the bundle and API versions using `kiln_status` and `kiln_api`.
+
+### Tooling and restrictions
+
+- Use the existing `kiln-build` Distrobox described under [Development environment](#development-environment).
+- Verify that the skill and official MCP server are accessible before beginning substantial Kiln API investigations. If either is unavailable, report the limitation and use verified pinned documentation and source instead.
+- Do not automatically install, update or reconfigure tooling without approval.
+- Do not use MCP deployment or hot-reload operations without explicit authorisation.
+- Do not use MCP-generated API requests to submit upstream issues automatically. The [upstream and third-party repository restrictions](#upstream-and-third-party-repositories) apply to all such requests.
+
+The official skill supplements the instructions in AGENTS.md, including independent review, gameplay acceptance, repository restrictions and release-authorisation requirements.
 
 ## Implementation and packaging requirements
 
