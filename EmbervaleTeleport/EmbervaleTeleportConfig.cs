@@ -2,6 +2,8 @@ using Kiln;
 
 namespace EmbervaleTeleport;
 
+public enum MouseHoldModifier { Shift, Ctrl, Alt }
+
 public sealed class EmbervaleTeleportConfig
 {
     [Comment("Close the initiating map after the host confirms native movement.")]
@@ -10,15 +12,12 @@ public sealed class EmbervaleTeleportConfig
     [Comment("Try the captured native game marker height when the server can validate it.")]
     public bool PreferNativeMarkerHeight { get; set; } = true;
 
-    [RequiresRestart]
-    [Comment("Controller teleport aim. Pad:RS or Pad:LS, optionally with LB/RB/LT/RT modifiers, or Off.")]
+    [Comment("Use the Controller column on Kiln’s Keys page to bind Hold to teleport on the map. B is reserved for cancellation. Off disables controller travel.")]
     public string ControllerActivation { get; set; } = "Pad:RS";
 
-    [RequiresRestart]
     [Comment("Left mouse teleport hold modifier. Shift, Ctrl or Alt.")]
-    public string MouseModifier { get; set; } = "Shift";
+    public MouseHoldModifier MouseModifier { get; set; } = MouseHoldModifier.Shift;
 
-    [RequiresRestart]
     [Comment("Move the native mouse menu to Shift+right-click and offer Teleport here on plain right-click.")]
     public bool RebindNativeMenu { get; set; }
 

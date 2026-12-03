@@ -10,14 +10,16 @@ internal sealed class ClientGesture : IDisposable
     private readonly object _gate = new();
     private readonly HoldCountdown<MapClick> _hold = new();
     private readonly Logger _log;
+    private readonly Func<long> _clock;
     private readonly bool _allowUnclipped;
     private readonly ModConfig<EmbervaleTeleportConfig> _config;
     private readonly PendingMapClose<MapScreen> _close = new();
     private readonly KeyListener? _pointer;
     private readonly KeyListener? _keyboard;
     private readonly HudLine? _countdown;
-    private readonly KeyMods _modifier;
-    private readonly bool _rebind;
+    private KeyMods _modifier;
+    private string _controllerSetting;
+    private bool _rebind;
     private readonly ControllerAim? _controller;
     private MapGameMenuBinding? _nativeBinding;
     private (string Id, int Pad, PadButtons Buttons)? _padClose;
@@ -33,20 +35,19 @@ internal sealed class ClientGesture : IDisposable
     private long _nextMapObservation;
     private (uint Session, bool ScreenMap, bool Open, bool View, bool Clip, bool Clicks, bool Actions, bool Menu)? _lastMap;
 
-    internal ClientGesture(Logger log, ModConfig<EmbervaleTeleportConfig> config)
+    internal ClientGesture(Logger log, ModConfig<EmbervaleTeleportConfig> config, Func<long>? clock = null)
     {
+        _clock = clock ?? (() => Environment.TickCount64);
         _log = log;
         _config = config;
         _rebind = config.Value.RebindNativeMenu;
-        _modifier = config.Value.MouseModifier?.ToLowerInvariant() switch
-        {
-            "ctrl" => KeyMods.Ctrl, "alt" => KeyMods.Alt, _ => KeyMods.Shift
-        };
+        _controllerSetting = config.Value.ControllerActivation;
+        _modifier = MouseModifier();
         _allowUnclipped = config.Value.AllowUnclippedMapTargets;
         log.Info($"Unclipped map target fallback enabled={_allowUnclipped}.");
         if (Ui.Available)
         {
-            _controller = new ControllerAim(config.Value.ControllerActivation, _allowUnclipped, log);
+            _controller = new ControllerAim(config.Value.ControllerActivation, _allowUnclipped, log, _clock);
             var pointer = KeyInput.Listen(OnPointer, KeyListenFlags.Own | KeyListenFlags.Pointer);
             var keyboard = KeyInput.Listen(OnKeyboard, KeyListenFlags.None);
             log.Info($"Client listeners pointer={pointer.Ok}, owns={pointer.Own}, buttons={pointer.Pointer}, keyboard={keyboard.Ok}.");
@@ -72,6 +73,42 @@ internal sealed class ClientGesture : IDisposable
         Map.Clicked += OnMapClicked; // Give our KeyInput listener first chance to record the press.
         Client.Tick += OnClientTick;
         log.Info("Subscribed to Map.Clicked and Client.Tick.");
+        ObserveMap();
+    }
+
+    private KeyMods MouseModifier() => _config.Value.MouseModifier switch
+    {
+        MouseHoldModifier.Alt => KeyMods.Alt,
+        MouseHoldModifier.Ctrl => KeyMods.Ctrl,
+        _ => KeyMods.Shift
+    };
+
+    private void RefreshMouseBinding()
+    {
+        var next = MouseModifier();
+        if (_modifier == next) return;
+        Cancel("mouse binding changed");
+        _modifier = next;
+    }
+
+    private void RefreshSettings()
+    {
+        lock (_gate) RefreshMouseBinding();
+        if (_controller is not null)
+        {
+            var configured = _config.Value.ControllerActivation;
+            if (configured != _controllerSetting) _controller.ChangeConfig(configured);
+            _controllerSetting = _controller.ConfigValue;
+            if (configured != _controllerSetting)
+                _config.Set("controllerActivation", _controllerSetting);
+        }
+        if (_rebind == _config.Value.RebindNativeMenu) return;
+        _rebind = _config.Value.RebindNativeMenu;
+        _nativeBinding?.Dispose();
+        _nativeBinding = null;
+        _menu?.Dispose();
+        _menu = null;
+        _lastMap = null;
         ObserveMap();
     }
 
@@ -127,7 +164,7 @@ internal sealed class ClientGesture : IDisposable
     private void OnMapClicked(MapClick click)
     {
         var session = Client.ClientWorldSession;
-        var modifiedLeft = click.Button == MapButton.Left && click.Mods == _modifier;
+        var modifiedLeft = click.Button == MapButton.Left && click.Mods == MouseModifier();
         if (modifiedLeft || _firstClickSession != session)
         {
             _firstClickSession = session;
@@ -138,7 +175,8 @@ internal sealed class ClientGesture : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            var now = Environment.TickCount64;
+            RefreshMouseBinding();
+            var now = _clock();
             if (!_hold.AwaitingClick(session, now, click.Pixel))
             {
                 _log.Info("Hold did not start. No matching KeyInput press in this session.");
@@ -203,7 +241,7 @@ internal sealed class ClientGesture : IDisposable
         if (press.Owned || press.Repeat) return false;
 
         var session = Client.ClientWorldSession;
-        var modifiedLeft = press.Mods == _modifier;
+        var modifiedLeft = press.Mods == MouseModifier();
         if (modifiedLeft || _firstPointerSession != session)
         {
             _firstPointerSession = session;
@@ -214,13 +252,14 @@ internal sealed class ClientGesture : IDisposable
         lock (_gate)
         {
             if (_disposed) return false;
-            if (!modifiedLeft || press.Captured || press.TextInput || !Client.InGame || PopupOpen() || press.Position is not { } pixel)
+            RefreshMouseBinding();
+            if (press.Mods != _modifier || !HoldMapOpen() || press.Captured || press.TextInput || !Client.InGame || PopupOpen() || press.Position is not { } pixel)
             {
                 _hold.Cancel();
                 return false;
             }
 
-            if (_hold.RecordPress(session, Environment.TickCount64, pixel) is { } candidate)
+            if (_hold.RecordPress(session, _clock(), pixel) is { } candidate)
             {
                 _holdId = Guid.NewGuid().ToString("N");
                 // This goes ahead of Kiln's posted Map.Clicked dispatch for this press. A newer
@@ -260,6 +299,7 @@ internal sealed class ClientGesture : IDisposable
     {
         lock (_gate)
         {
+            RefreshMouseBinding();
             if (_disposed || !_hold.Active) return;
             // Kiln delivers pointer releases and Focus end records only to the press owner.
             // These overlay queries also track input that passed through to the game.
@@ -268,7 +308,7 @@ internal sealed class ClientGesture : IDisposable
                 Cancel("popup, captured input or right mouse");
                 return;
             }
-            if (_hold.ObserveInput(draw.ButtonHeld(), (draw.HeldMods & _modifier) != 0, Environment.TickCount64))
+            if (_hold.ObserveInput(draw.ButtonHeld(), (draw.HeldMods & _modifier) != 0, _clock()))
             {
                 var message = $"Hold id={_holdId} cancelled. Held input stopped or became stale.";
                 Client.Post(() => _log.Info(message));
@@ -281,14 +321,15 @@ internal sealed class ClientGesture : IDisposable
         if (!HoldMapOpen() || PopupOpen()) return "";
         lock (_gate)
         {
-            var progress = _hold.Progress(Client.ClientWorldSession, Environment.TickCount64);
+            var progress = _hold.Progress(Client.ClientWorldSession, _clock());
             return !_disposed && progress is { } percent ? $"Teleport · {percent}%" : "";
         }
     }
 
     private void OnClientTick(in TickInfo tick)
     {
-        var observationTime = Environment.TickCount64;
+        RefreshSettings();
+        var observationTime = _clock();
         if (observationTime >= _nextMapObservation)
         {
             _nextMapObservation = observationTime + 250;
@@ -299,7 +340,7 @@ internal sealed class ClientGesture : IDisposable
         {
             if (_disposed) return;
             var session = Client.ClientWorldSession;
-            var now = Environment.TickCount64;
+            var now = _clock();
             if (_trace is { } trace && !trace.Observe(session, now)) { trace.Dispose(); _trace = null; }
             if (_deferredClose is { } close)
             {
@@ -409,7 +450,7 @@ internal sealed class ClientGesture : IDisposable
                 if (result.Ok) MovementAccepted(requestId);
                 else if (_close.Take(requestId, session).HasValue)
                     _log.Info($"Map close id={requestId}, skipped after failed request.");
-                _trace?.ReplyReceived(requestId, Environment.TickCount64);
+                _trace?.ReplyReceived(requestId, _clock());
                 if (_pendingSession == session) _pendingSession = 0;
                 _log.Info($"MapActions.Run reply id={requestId}, status={result.Status}. {result.Reason ?? result.Message}");
                 if (_disposed || !Client.InGame || Client.ClientWorldSession != session || !Ui.Available)
@@ -427,7 +468,7 @@ internal sealed class ClientGesture : IDisposable
         {
             if (_disposed || !Client.InGame || _close.Take(id, Client.ClientWorldSession) is not { } screen) return;
             if (_padClose is { } held && held.Id == id && (PadInput.Read(held.Pad).Buttons & held.Buttons) != 0)
-                _deferredClose = (id, screen, held.Pad, held.Buttons, Environment.TickCount64 + 5000);
+                _deferredClose = (id, screen, held.Pad, held.Buttons, _clock() + 5000);
             else _ = Close(id, screen);
         }
     }

@@ -604,19 +604,34 @@ Equal(96,shared.Reads,"no extra read");
 long padClock = 100;
 using (var aim = new ControllerAim("Pad:LB+LS",true,new Logger(), () => padClock))
 {
-    var primary = new KeyPress(0x206,KeyMods.PadLB);
+    PadInput.Index = 2;
+    var primary = new KeyPress(0x206,KeyMods.PadLB,Controller:2);
     var buttons = PadButtons.LB | PadButtons.LS;
     void Frame()
     {
-        PadInput.State = new(true,buttons,(ulong)padClock);
+        PadInput.State = new(true,buttons,99999999) { Polls = PadInput.State.Polls + 1 };
         Ui.Render();
     }
     bool Press(KeyPress input) => KeyInput.Handler!(input);
+    UiWidgets.Input = (true, UiInputDevice.KeyboardMouse);
     Frame();
+    Equal(0, UiDraw.Squares, "mouse navigation has no controller square");
+    UiWidgets.Input = (true, UiInputDevice.Gamepad);
+    Frame();
+    Equal(1, UiDraw.Squares, "gamepad square");
+    Equal<string?>(null, UiDraw.Text, "no permanent map text");
     Equal(false,Press(primary with { Mods = 0 }),"unrelated chord passes through");
     Equal(false,Press(new(0x01)),"mouse press passes through");
     Equal(true,Press(primary),"configured chord owns only activating stick");
     Equal(false,Press(primary with { Owned = true, Repeat = true }),"held repeat");
+    PadInput.Owner = false;
+    Equal(false,aim.Take(1,padClock).HasValue,"tick inside offering callback waits for poll completion");
+    Frame();
+    Equal(false,aim.Take(1,padClock).HasValue,"unpublished owner waits at first poll");
+    PadInput.Owner = true;
+    aim.Take(1,padClock);
+    Ui.Render();
+    Equal(true,UiDraw.Text?.Contains("%") == true,"countdown visible during confirmed activation");
     var startingView = Map.View;
     Map.View = new MapView { Visible = new(100,100,600,400) };
     for (int i = 0; i < 9; i++)
@@ -635,32 +650,130 @@ using (var aim = new ControllerAim("Pad:LB+LS",true,new Logger(), () => padClock
     foreach (var cancel in new[] {"release","B","closed","changed screen","session","ownership","popup","capture"})
     {
         Map.IsOpen = true;
-        Map.State = (false,new(1));
+        Map.Screen(1);
         PadInput.Owner = true;
         Ui.Screens.Current.PopupOpen = false;
         Frame();
         Equal(true,Press(primary),"start "+cancel);
         padClock++;
         Frame();
+        aim.Take(1,padClock);
+        padClock++;
+        Frame();
         switch(cancel)
         {
             case "release": Press(primary with { Down=false,Owned=true }); break;
-            case "B": Equal(true,Press(new(0x20d)),"B consumed during countdown"); break;
+            case "B": Equal(true,Press(new(0x20d,Controller:2)),"B consumed during countdown"); break;
             case "closed": Map.IsOpen=false; break;
-            case "changed screen": Map.State=(false,new(2)); break;
+            case "changed screen": Map.Screen(2); break;
             case "ownership": PadInput.Owner=false; break;
             case "popup": Ui.Screens.Current.PopupOpen=true; break;
             case "capture": Ui.Render(true); break;
         }
         Equal(false,aim.Take(cancel == "session" ? 2u : 1u,padClock).HasValue,"cancel before dispatch "+cancel);
-        Equal(false,Press(new(0x20d)), "normal B after "+cancel);
+        Equal(false,Press(new(0x20d,Controller:2)), "normal B after "+cancel);
     }
+    Ui.Screens.Current.PopupOpen=false;
+    Map.IsOpen=true;
+    Map.Screen(1);
+    Frame();
+    Equal(true,Press(primary),"begin old binding");
+    var listener = KeyInput.Handler;
+    KeyBindings.Rebind("embervale-teleport.controller","Pad:RS");
+    Frame();
+    Equal(false,PadInput.Owner,"rebinding relinquishes old ownership");
+    Equal<string?>(null,UiDraw.Text,"binding change removes countdown");
+    Equal(false,Press(primary),"old binding passes");
+    buttons = PadButtons.RS;
+    for (int i=0;i<12;i++) { padClock+=100; Frame(); Equal(false,aim.Take(1,padClock).HasValue,"held button cannot start after rebind"); }
+    Equal(true,Press(new(0x207,Controller:2)),"fresh R3 press activates new binding immediately");
+    PadInput.Owner=true;
+    for(int i=0;i<9;i++) { padClock+=100; Frame(); aim.Take(1,padClock); }
+    padClock+=100; Frame();
+    Equal(true,aim.Take(1,padClock).HasValue,"default R3 reaches dispatch on controller 2");
+    Frame();
+    Equal<string?>(null,UiDraw.Text,"no instruction after submission");
+    aim.ChangeConfig("Off");
+    Equal(false,Press(new(0x207,Controller:2)),"live config disable");
+    aim.ChangeConfig("LB+LS");
+    Equal(true,ReferenceEquals(listener,KeyInput.Handler),"rebind reuses the original listener");
     Map.IsOpen=false;
     Equal(false,Press(primary),"gameplay input never consumed");
 }
+// Drive the actual gesture coordinator through client ticks, render frames,
+// pointer events and Map.Clicked. MapActions.Run is the transport boundary.
+var liveConfig = new ModConfig<EmbervaleTeleportConfig>();
+Map.IsOpen = true;
+Map.View = new MapView();
+Map.Screen(1);
+PadInput.Index = 0;
+long inputClock = 1000;
+using (var gestures = new ClientGesture(new Logger(), liveConfig, () => inputClock))
+{
+    void StepFrame(PadButtons buttons)
+    {
+        inputClock += 100;
+        PadInput.State = new(true,buttons,77) { Polls = PadInput.State.Polls + 1 };
+        Ui.Render();
+        Client.Advance();
+    }
+    void ClickWith(KeyMods mods)
+    {
+        UiDraw.PhysicalMods = mods;
+        var mouse = new KeyPress(1,mods);
+        Equal(false,KeyInput.Pointer!(mouse),"physical mouse press passes through");
+        var pixel = mouse.Position!.Value;
+        Map.View!.TryScreenToWorld(pixel,out var pos);
+        Map.Click(new(MapButton.Left,mods,pixel,pos,null,Map.View));
+    }
+    Equal(0,MapGameMenu.Bindings,"native menu default");
+    liveConfig.Value.RebindNativeMenu=true;
+    Client.Advance(); Client.Advance();
+    Equal((1,1),(MapGameMenu.Bindings,MapMenu.Entries),"one live optional menu");
+    liveConfig.Value.RebindNativeMenu=false;
+    Client.Advance();
+    Equal((0,0),(MapGameMenu.Bindings,MapMenu.Entries),"native right-click restored live");
+    ClickWith(KeyMods.Shift);
+    StepFrame(0);
+    Equal(true,Hud.Status!().Contains('%'),"default mouse countdown");
+    liveConfig.Value.MouseModifier=MouseHoldModifier.Alt;
+    Client.Advance();
+    Equal("",Hud.Status!(),"mouse rebind cancels countdown");
+    ClickWith(KeyMods.Shift);
+    Equal("",Hud.Status!(),"old modifier inactive");
+    ClickWith(KeyMods.Alt);
+    for(int i=0;i<11;i++) StepFrame(0);
+    Equal(1,MapActions.Calls,"new mouse modifier dispatches once");
+    Map.IsOpen=false;
+    ClickWith(KeyMods.Alt);
+    Equal(false,KeyInput.Handler!(new(0x207)),"ordinary pad input outside map");
+    for(int i=0;i<11;i++) StepFrame(0);
+    Equal(1,MapActions.Calls,"ordinary gameplay input never dispatches");
+    Map.IsOpen=true;
+    liveConfig.Value.ControllerActivation="LB+LS";
+    Client.Advance();
+    Equal("Pad:LB+LS",liveConfig.Value.ControllerActivation,"live config updates registered chord");
+    KeyBindings.Rebind("embervale-teleport.controller","Pad:RS");
+    StepFrame(0);
+    Equal("Pad:RS",liveConfig.Value.ControllerActivation,"interactive change reflected in settings");
+    PadInput.Owner=true;
+    Equal(true,KeyInput.Handler!(new(0x207)),"owning callback starts default R3");
+    Client.Advance();
+    Equal(1,MapActions.Calls,"no dispatch from incomplete offer poll");
+    for(int i=0;i<15;i++) StepFrame(PadButtons.RS);
+    Equal(2,MapActions.Calls,"one controller dispatch through MapActions.Run");
+    StepFrame(0);
+    Equal<string?>(null,UiDraw.Text,"idle after controller release");
+    Equal(true,KeyInput.Handler!(new(0x207)),"start stale poll test");
+    StepFrame(PadButtons.RS);
+    inputClock+=251;
+    Client.Advance();
+    for(int i=0;i<10;i++) StepFrame(PadButtons.RS);
+    Equal(2,MapActions.Calls,"stalled polls cancel without movement");
+}
 var defaults = new EmbervaleTeleportConfig();
 Equal(false,defaults.RebindNativeMenu,"default gives every right-click to the game");
-Equal("Shift",defaults.MouseModifier,"default keyboard modifier");
+Equal(MouseHoldModifier.Shift,defaults.MouseModifier,"default keyboard modifier");
 Equal("Pad:RS",defaults.ControllerActivation,"default stick click");
 Equal(true,defaults.CloseMapOnTeleport,"default native close");
 Equal(5,new EmbervaleTeleportServerConfig().NearbyLandingRadius,"default search radius");
