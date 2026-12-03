@@ -4,16 +4,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'SurvivorWarehouseDiagnostic/**'
-      - 'tests/survivor-warehouse-diagnostic/**'
+      - 'SurvivorWarehouse/**'
+      - 'tests/survivor-warehouse/**'
       - 'scripts/build.sh'
       - 'scripts/build-compat.*'
       - 'scripts/resolve-kiln-release.py'
       - '.github/workflows/survivor-warehouse.yml'
   pull_request:
     paths:
-      - 'SurvivorWarehouseDiagnostic/**'
-      - 'tests/survivor-warehouse-diagnostic/**'
+      - 'SurvivorWarehouse/**'
+      - 'tests/survivor-warehouse/**'
       - 'scripts/build.sh'
       - 'scripts/build-compat.*'
       - 'scripts/resolve-kiln-release.py'
@@ -34,17 +34,17 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build with verified SDK and run managed regression suite
-        run: bash scripts/build.sh SurvivorWarehouseDiagnostic
+        run: bash scripts/build.sh SurvivorWarehouse
       - name: Verify package and exercise install helpers
         run: |
-          cp SurvivorWarehouseDiagnostic/review/* bin/Release/
-          (cd bin/Release && sha256sum survivor-warehouse-diagnostic-*.zip > SHA256SUMS && ./verify.sh)
-          SCWD_REVIEW_KIT="$PWD/bin/Release" python3 -m unittest discover -s tests/survivor-warehouse-diagnostic -v
+          cp SurvivorWarehouse/review/* bin/Release/
+          (cd bin/Release && sha256sum survivor-warehouse-[0-9]*.zip > SHA256SUMS && ./verify.sh)
+          SCW_REVIEW_KIT="$PWD/bin/Release" python3 -m unittest discover -s tests/survivor-warehouse -v
       - uses: actions/upload-artifact@v4
         with:
-          name: survivor-warehouse-candidate
+          name: survivor-warehouse
           path: |
-            bin/Release/survivor-warehouse-diagnostic-*.zip
+            bin/Release/survivor-warehouse-[0-9]*.zip
             bin/Release/kiln-sdk-provenance.json
             bin/Release/SHA256SUMS
           if-no-files-found: error

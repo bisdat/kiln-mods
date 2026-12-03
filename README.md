@@ -4,9 +4,9 @@ Enshrouded mods using the [Kiln SDK](https://github.com/frostdev-ops/kiln), main
 
 [Local development workflow: Distrobox + Codex + Kiln MCP](docs/CODEX-KILN-WORKFLOW.md)
 
-## Survivor Crafting Warehouse — 0.1.0-dev.9 candidate
+## Survivor Crafting Warehouse — 0.1.0
 
-Admins in a player flame base can open a rescued, assigned primary survivor’s native crafting menu. The two-row interface supports mouse, keyboard and controller navigation. Dev.8 controller navigation is gameplay-confirmed. The dev.9 secondary-screen return awaits gameplay acceptance. [Controls, multiplayer setup and limits](SurvivorWarehouseDiagnostic/README.md) · [Package workflow](.github/workflows/survivor-warehouse.yml)
+Admins in a player flame base can open a rescued, assigned primary survivor’s native crafting menu. The two-row interface supports mouse, keyboard and controller navigation. Dev.8 controller navigation is gameplay-confirmed. The dev.9 secondary-screen return awaits gameplay acceptance. [Controls, multiplayer setup and limits](SurvivorWarehouse/README.md) · [Package workflow](.github/workflows/survivor-warehouse.yml)
 
 ## Survival QoL — first mod
 

@@ -1,4 +1,4 @@
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 // WorkshopRegistryResource.workshops[].{workshopId,name} on the dev.32.11 client.
 // The English role also serves clients whose game text table is unavailable.

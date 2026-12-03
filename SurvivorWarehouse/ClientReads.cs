@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
-public sealed partial class Diagnostic
+public sealed partial class WarehouseMod
 {
     private sealed record PendingRead(Notice Notice, uint World, KilnTask<ClientSnapshot> Work);
     private readonly List<PendingRead> clientReads = new();
@@ -22,7 +22,7 @@ public sealed partial class Diagnostic
         }
         catch (Exception ex)
         {
-            Log.Warn($"SCWD cannot dispatch client read op={m.Op} run={m.Run} reason={ex.Message}");
+            Log.Warn($"SCW cannot dispatch client read op={m.Op} run={m.Run} reason={ex.Message}");
             ApplyClientRead(m, new("dispatch-failed", "unknown", "client-read-unavailable"));
         }
     }
@@ -46,7 +46,7 @@ public sealed partial class Diagnostic
             try { snapshot = pending.Work.Result; }
             catch (Exception ex)
             {
-                Log.Warn($"SCWD client read op={pending.Notice.Op} run={pending.Notice.Run} reason={ex.Message}");
+                Log.Warn($"SCW client read op={pending.Notice.Op} run={pending.Notice.Run} reason={ex.Message}");
                 snapshot = new("read-failed", "unknown", "client-read-unavailable");
             }
             ApplyClientRead(pending.Notice, snapshot);
@@ -55,7 +55,7 @@ public sealed partial class Diagnostic
 
     private void ApplyClientRead(Notice m, ClientSnapshot snapshot)
     {
-        Log.Info($"SCWD client op={m.Op} run={m.Run} survivor={m.Survivor:x8} server-entity={m.Entity} client-availability={snapshot.Status} roster-identity={snapshot.Identity} refusal={snapshot.Refusal ?? "none"}");
+        Log.Info($"SCW client op={m.Op} run={m.Run} survivor={m.Survivor:x8} server-entity={m.Entity} client-availability={snapshot.Status} roster-identity={snapshot.Identity} refusal={snapshot.Refusal ?? "none"}");
         if (m.Op == Operation.Row)
         {
             var index = choices.FindIndex(c => c.Id == m.Survivor);
@@ -78,7 +78,7 @@ public sealed partial class Diagnostic
                 Fail("Close other menus and try again.", "handoff-lost");
                 return;
             }
-            Log.Info($"SCWD native-submit run={run} survivor={m.Survivor:x8} entity={m.Entity}");
+            Log.Info($"SCW native-submit run={run} survivor={m.Survivor:x8} entity={m.Entity}");
             phase = Phase.Opening;
             opening = new(token => Ui.OpenEntityScreen(new EntityId(m.Entity), EntityScreenKind.NpcCrafting, token));
         }

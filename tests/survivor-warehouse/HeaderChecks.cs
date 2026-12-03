@@ -3,10 +3,10 @@ using System.Numerics;
 using Kiln;
 using Kiln.TestKit;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 // Compiled only in the regression executable. Feed production handlers deterministic frame and input samples.
-public sealed partial class Diagnostic
+public sealed partial class WarehouseMod
 {
     public void CheckNativeCompletion()
     {
@@ -119,7 +119,7 @@ public sealed partial class Diagnostic
 
     internal static void CheckPadConsumption(KilnHarness kit)
     {
-        var mod = new Diagnostic();
+        var mod = new WarehouseMod();
         var current = new Choice(1, "Blacksmith", 50, 100, 1);
         mod.active = current;
         mod.choices.AddRange([current, new(2, "Hunter", 51, 101, 1), new(3, "Farmer", 52, 102, 1)]);
@@ -157,7 +157,7 @@ public sealed partial class Diagnostic
         Check("server ignores duplicate, old and foreign selections", session.TakeSelection("test/2") &&
             !session.TakeSelection("test/2") && !session.TakeSelection("test/1") && !session.TakeSelection("foreign/3") &&
             session.TakeSelection("test/3"));
-        var mod = new Diagnostic();
+        var mod = new WarehouseMod();
         var e = new KeyPress(0x45, 0, 0, true, false, false, false);
         var carpenter = new Choice(10, "Carpenter", 50, 100, 1);
         var smith = new Choice(12, "Blacksmith", 51, 101, 2);

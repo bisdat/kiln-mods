@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
-public sealed partial class Diagnostic
+public sealed partial class WarehouseMod
 {
     private sealed class MenuSession(string token)
     {
@@ -26,7 +26,7 @@ public sealed partial class Diagnostic
         Game.AssertTickThread();
         void Reject(string reason)
         {
-            Log.Info($"SCWD menu-refused action={ask.Action} player={player} token={ask.Token} reason={reason}");
+            Log.Info($"SCW menu-refused action={ask.Action} player={player} token={ask.Token} reason={reason}");
             Send(player, new(Operation.Error, ask.Token, 0, 0, reason));
         }
         try
@@ -63,7 +63,7 @@ public sealed partial class Diagnostic
         }
         catch (Exception ex)
         {
-            Log.Warn($"SCWD menu error action={ask.Action} reason={ex.Message}");
+            Log.Warn($"SCW menu error action={ask.Action} reason={ex.Message}");
             Reject("Survivor crafting is unavailable. Try again.");
         }
     }
@@ -80,7 +80,7 @@ public sealed partial class Diagnostic
         foreach (var npc in Survivors.List())
         {
             catalogue.TryGetValue(npc.Id.Value, out var row);
-            Log.Info($"SCWD roster query={token} {Describe(player, npc, row)}");
+            Log.Info($"SCW roster query={token} {Describe(player, npc, row)}");
             if (!CraftingSurvivor(npc, row)) continue;
             var home = bases.FirstOrDefault(b => b.Id.Value == npc.BaseId || b.Altars.Any(a => a.Id.Value == npc.BaseId));
             var label = home?.Name ?? (home != null ? $"Base {home.Index}" : npc.BaseId.HasValue ? "Assigned (name unknown)" : "Unknown");

@@ -8,7 +8,7 @@ case "$mod" in
   SurvivalQoL)
     exec python3 "$repo/scripts/build-survival-qol.py"
     ;;
-  SurvivorWarehouseDiagnostic)
+  SurvivorWarehouse)
     export KILN_RELEASE_TAG=v0.2.0-dev.32.11
     exec bash "$repo/scripts/build-compat.sh" "$mod"
     ;;

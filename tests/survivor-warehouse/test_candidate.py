@@ -6,8 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
-KIT = Path(os.environ["SCWD_REVIEW_KIT"])
-MOD = "survivor-warehouse-diagnostic"
+KIT = Path(os.environ["SCW_REVIEW_KIT"])
+MOD = "survivor-warehouse"
 
 
 class CandidateTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class CandidateTests(unittest.TestCase):
 
     def test_preserves_modified_assembly(self):
         self.call("install", self.mods)
-        assembly = self.target / "SurvivorWarehouseDiagnostic.dll"
+        assembly = self.target / "SurvivorWarehouse.dll"
         assembly.write_bytes(b"modified")
         for op in ("install", "verify", "uninstall"):
             self.call(op, self.mods, ok=False)

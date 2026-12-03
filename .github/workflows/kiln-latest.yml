@@ -81,7 +81,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .kiln-release-success.txt
-          key: kiln-sdk-verified-all9-v1-${{ steps.release.outputs.sdk_fingerprint }}
+          key: kiln-sdk-verified-all9-v2-${{ steps.release.outputs.sdk_fingerprint }}
           lookup-only: true
 
       - name: Build on compatibility PR, new SDK, or force
@@ -104,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mod: [SurvivalQoL, EndlessChests, NoClipToggle, BaseStationMagicStorage, GemForgeStorage, BaseCleanup, EmbervaleTeleport, SurvivorWarehouseDiagnostic]
+        mod: [SurvivalQoL, EndlessChests, NoClipToggle, BaseStationMagicStorage, GemForgeStorage, BaseCleanup, EmbervaleTeleport, SurvivorWarehouse]
     runs-on: ubuntu-24.04
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -144,8 +144,8 @@ jobs:
             GemForgeStorage)
               python3 -m unittest discover -s tests/gemforge-storage -p 'test_*.py' -v
               ;;
-            SurvivorWarehouseDiagnostic)
-              python3 -m unittest discover -s tests/survivor-warehouse-diagnostic -p test_dispatch.py -v
+            SurvivorWarehouse)
+              python3 -m unittest discover -s tests/survivor-warehouse -p test_dispatch.py -v
               ;;
             EmbervaleTeleport)
               dotnet run --project tests/embervale-teleport -c Release
@@ -261,7 +261,7 @@ jobs:
               "GemForgeStorage": "gemforge-magic-storage-*.zip",
               "EmbervaleTeleport": "embervale-teleport-*.zip",
               "BaseCleanup": "base-cleanup-*.zip",
-              "SurvivorWarehouseDiagnostic": "survivor-warehouse-diagnostic-*.zip",
+              "SurvivorWarehouse": "survivor-warehouse-[0-9]*.zip",
           }
           version = os.environ["KILN_RELEASE_VERSION"]
           tag = os.environ["KILN_RELEASE_TAG"]
@@ -357,4 +357,4 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: .kiln-release-success.txt
-          key: kiln-sdk-verified-all9-v1-${{ needs.check.outputs.sdk_fingerprint }}
+          key: kiln-sdk-verified-all9-v2-${{ needs.check.outputs.sdk_fingerprint }}

@@ -1,4 +1,4 @@
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
 // The client gate serializes Start, Retire and Take. Task completion never owns mod state.
 internal sealed class PendingScreen<T> : IDisposable

@@ -46,7 +46,7 @@ class CompatibilityWorkflowContracts(unittest.TestCase):
 
     def test_all_mod_compatibility_matrix(self):
         s = self.source
-        self.assertIn("mod: [SurvivalQoL, EndlessChests, NoClipToggle, BaseStationMagicStorage, GemForgeStorage, BaseCleanup, EmbervaleTeleport, SurvivorWarehouseDiagnostic]", s)
+        self.assertIn("mod: [SurvivalQoL, EndlessChests, NoClipToggle, BaseStationMagicStorage, GemForgeStorage, BaseCleanup, EmbervaleTeleport, SurvivorWarehouse]", s)
         self.assertIn('"BaseStationMagicStorage": "base-station-magic-storage-*.zip"', s)
         self.assertIn("tests/base-station-magic-storage", s)
         self.assertIn("all eight managed builds and contract tests passed", s)
@@ -57,7 +57,7 @@ class CompatibilityWorkflowContracts(unittest.TestCase):
         self.assertIn('"EmbervaleTeleport": "embervale-teleport-*.zip"', s)
         self.assertIn("dotnet run --project tests/embervale-teleport", s)
         self.assertIn("tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-*.zip", s)
-        self.assertIn('"SurvivorWarehouseDiagnostic": "survivor-warehouse-diagnostic-*.zip"', s)
+        self.assertIn('"SurvivorWarehouse": "survivor-warehouse-[0-9]*.zip"', s)
         self.assertIn("BackupRetentionHarness.csproj", s)
         self.assertIn("EnhancedFishingRod/package.py", s)
         self.assertNotIn("buildingtools-kiln-native-adapter.yml", s)
@@ -80,8 +80,8 @@ class CompatibilityWorkflowContracts(unittest.TestCase):
         for project in ("SurvivalQoL", "EndlessChests", "NoClipToggle",
                         "BaseStationMagicStorage"):
             self.assertNotIn(f"'{project}/**'", triggers)
-        self.assertIn("key: kiln-sdk-verified-all9-v1-${{ steps.release.outputs.sdk_fingerprint }}", s)
-        self.assertIn("key: kiln-sdk-verified-all9-v1-${{ needs.check.outputs.sdk_fingerprint }}", s)
+        self.assertIn("key: kiln-sdk-verified-all9-v2-${{ steps.release.outputs.sdk_fingerprint }}", s)
+        self.assertIn("key: kiln-sdk-verified-all9-v2-${{ needs.check.outputs.sdk_fingerprint }}", s)
         self.assertNotIn("key: kiln-release-verified-", s)
         self.assertIn("needs.check.outputs.build == 'true'", s)
         self.assertIn("github.event_name != 'pull_request'", s)

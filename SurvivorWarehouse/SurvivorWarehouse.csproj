@@ -1,8 +1,8 @@
 <Project Sdk="Kiln.Sdk/0.2.0-dev.32.11">
   <PropertyGroup>
-    <KilnModId>survivor-warehouse-diagnostic</KilnModId>
+    <KilnModId>survivor-warehouse</KilnModId>
     <KilnModName>Survivor Crafting Warehouse</KilnModName>
-    <Version>0.1.0-dev.9</Version>
+    <Version>0.1.0</Version>
     <KilnApiVersion>0.2.39</KilnApiVersion>
     <Authors>bisdat</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

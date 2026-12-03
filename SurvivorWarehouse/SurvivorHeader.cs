@@ -1,8 +1,8 @@
 using Kiln;
 
-namespace Bisdat.SurvivorWarehouseDiagnostic;
+namespace Bisdat.SurvivorWarehouse;
 
-public sealed partial class Diagnostic
+public sealed partial class WarehouseMod
 {
     private sealed record Tab(uint Survivor, string Label, float Left, float Right, int Page = 0);
     private static readonly KeyChord Previous = KeyChord.Parse("Pad:LB"), Next = KeyChord.Parse("Pad:RB"),
