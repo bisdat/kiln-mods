@@ -4,7 +4,7 @@
 
 The `Follow latest Kiln development release` workflow is **optional
 compatibility smoke testing**, not the build or release path for normal mods.
-It checks that all seven managed mods still compile/package against a new official
+It checks that all eight managed mods still compile/package against a new official
 Kiln SDK and captures exact source, upstream tag, commit and SHA256 provenance.
 It **cannot** establish in-game compatibility or replace acceptance testing.
 
@@ -15,13 +15,13 @@ remain the required CI gates for their own mod releases.
 ## Coverage
 
 The SDK build matrix contains Survival QoL, Endless Chests, NoClip Toggle,
-Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup and Embervale Teleport.
+Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup, Embervale Teleport and Survivor Crafting Warehouse. The compatibility prerelease includes the Warehouse ZIP and its SDK provenance.
 Enhanced Fishing Rod runs its data-only contract tests and packages its ZIP
 as a workflow artifact, not an SDK-built prerelease asset. This check must
 pass before publication or caching. BuildingToolsKiln and Rubble Remover are retired; archived projects remain
 excluded.
-The cache namespace is `kiln-sdk-verified-all8-v1-` to distinguish the
-eight active projects from previous coverage. Data-only checks are not
+The cache namespace is `kiln-sdk-verified-all9-v1-` to distinguish the
+nine active projects from previous coverage. Data-only checks are not
 proof of runtime or ABI compatibility.
 
 ## Why this watcher is deliberately lean
@@ -43,10 +43,10 @@ so neither a six-managed-mod rebuild nor a failure was warranted.
 
 | Trigger | Behaviour |
 | --- | --- |
-| Daily at 05:17 UTC | Light SDK resolution and cache lookup. Check all eight mods **only** when a previously unverified SDK fingerprint appears |
-| PR changing shared SDK-compatibility tooling/tests | Revalidate and check all eight against newest official SDK; no GitHub prerelease |
+| Daily at 05:17 UTC | Light SDK resolution and cache lookup. Check all nine mods **only** when a previously unverified SDK fingerprint appears |
+| PR changing shared SDK-compatibility tooling/tests | Revalidate and check all nine against newest official SDK; no GitHub prerelease |
 | Push to `main` changing shared compatibility tooling/tests | Check new SDK and cache; ordinary mod updates do not start this watcher |
-| Manual `workflow_dispatch` | Reuse the SDK cache by default; use `force=true` for a complete eight-project check |
+| Manual `workflow_dispatch` | Reuse the SDK cache by default; use `force=true` for a complete nine-project check |
 
 The resolver selects the newest **published, version-matching SDK-bearing**
 Kiln development release, not necessarily the newest launcher/runtime release.
@@ -73,7 +73,7 @@ The SDK fingerprint is SHA-256 of UTF-8 canonical JSON (`sort_keys=True`, compac
 - `release_target`: the official immutable 40-digit release target commit.
 - `official_assets_sha256`: package filenames mapped to lowercase official hashes.
 
-The exact cache key is `kiln-sdk-verified-all8-v1-<fingerprint>`, with no fallback
+The exact cache key is `kiln-sdk-verified-all9-v1-<fingerprint>`, with no fallback
 or prefix restore keys. Old version-only success entries cannot satisfy it.
 Reusing a version with a different commit or either package's bytes changes the
 identity. Checksum line order, publication metadata and ordinary mod source
@@ -104,7 +104,7 @@ inherits restrictive source mappings and a missing fallback directory: a
 negative control proves that the mapping blocks restore, while the corrected
 beta fixture and production isolation clear those settings and build offline.
 
-All seven managed builds plus Enhanced Fishing Rod's data-only checks must pass.
+All eight managed builds plus Enhanced Fishing Rod's data-only checks must pass.
 Publication recomputes each mod's fingerprint from its provenance and requires
 it to match the initial lookup, together with the exact mod source SHA and
 upstream tag commit. Compatibility prerelease tags include the full fingerprint

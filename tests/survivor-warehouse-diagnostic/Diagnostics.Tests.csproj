@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <WarehouseTestSdk Condition="'$(WarehouseTestSdk)' == ''">0.2.0-dev.32.11</WarehouseTestSdk>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../SurvivorWarehouseDiagnostic/*.cs" />
+    <None Update="dev3-assistants.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Kiln.Api" Version="$(WarehouseTestSdk)" GeneratePathProperty="true" />
+    <!-- The verified SDK ships TestKit with its build-time bake tools. -->
+    <Reference Include="$(PkgKiln_Api)/kiln/lib/*.dll" />
+    <Reference Include="$(PkgKiln_Api)/../../kiln.sdk/$(WarehouseTestSdk)/bake/Kiln.TestKit.dll" />
+    <Reference Include="$(PkgKiln_Api)/../../kiln.sdk/$(WarehouseTestSdk)/bake/Kiln.Host.dll" />
+  </ItemGroup>
+</Project>

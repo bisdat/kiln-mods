@@ -1,0 +1,50 @@
+name: Package Survivor Crafting Warehouse
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'SurvivorWarehouseDiagnostic/**'
+      - 'tests/survivor-warehouse-diagnostic/**'
+      - 'scripts/build.sh'
+      - 'scripts/build-compat.*'
+      - 'scripts/resolve-kiln-release.py'
+      - '.github/workflows/survivor-warehouse.yml'
+  pull_request:
+    paths:
+      - 'SurvivorWarehouseDiagnostic/**'
+      - 'tests/survivor-warehouse-diagnostic/**'
+      - 'scripts/build.sh'
+      - 'scripts/build-compat.*'
+      - 'scripts/resolve-kiln-release.py'
+      - '.github/workflows/survivor-warehouse.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build with verified SDK and run managed regression suite
+        run: bash scripts/build.sh SurvivorWarehouseDiagnostic
+      - name: Verify package and exercise install helpers
+        run: |
+          cp SurvivorWarehouseDiagnostic/review/* bin/Release/
+          (cd bin/Release && sha256sum survivor-warehouse-diagnostic-*.zip > SHA256SUMS && ./verify.sh)
+          SCWD_REVIEW_KIT="$PWD/bin/Release" python3 -m unittest discover -s tests/survivor-warehouse-diagnostic -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survivor-warehouse-candidate
+          path: |
+            bin/Release/survivor-warehouse-diagnostic-*.zip
+            bin/Release/kiln-sdk-provenance.json
+            bin/Release/SHA256SUMS
+          if-no-files-found: error
