@@ -2,7 +2,7 @@
 
 Enshrouded mods using the [Kiln SDK](https://github.com/frostdev-ops/kiln), maintained here as independent projects.
 
-[Local development workflow: Distrobox + Codex + Kiln MCP](docs/CODEX-KILN-WORKFLOW.md)
+[Development workflow, desktop setup and review handover](docs/DEVELOPMENT-WORKFLOW.md)
 
 ## Survivor Crafting Warehouse — 0.1.0
 
