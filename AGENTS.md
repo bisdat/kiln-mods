@@ -10,7 +10,8 @@ These instructions apply to both ChatGPT and Codex. Read this file at the beginn
 
 Before undertaking development work, read:
 
-- [Codex and Kiln development workflow](docs/CODEX-KILN-WORKFLOW.md)
+- [Desktop development workflow and evidence handover](docs/DEVELOPMENT-WORKFLOW.md)
+- [Codex CLI and Kiln worked example](docs/CODEX-KILN-WORKFLOW.md)
 - [Kiln SDK compatibility](docs/KILN-SDK-COMPATIBILITY.md)
 - The relevant mod's documentation and build instructions.
 
@@ -28,14 +29,18 @@ Repository documentation and current owner instructions take precedence over ass
 - Provide corrective Codex prompts where necessary.
 - Do not directly implement coding changes.
 
+Use ChatGPT Work as the preferred interface for local repository and SDK investigation, diagnostics and independent technical review. Review the source changes, build outputs and test evidence in a session separate from implementation. Return findings to Codex for correction.
+
 ### Codex
+
+Desktop Codex is the preferred implementation interface. Codex CLI remains supported.
 
 - Perform all code implementation and associated documentation and test changes.
 - Inspect the repository and existing implementation before making changes.
 - Follow the [mandatory development workflow](#mandatory-development-workflow) for Kiln-dependent work.
-- Create dedicated feature branches.
+- Create a dedicated branch for every implementation task. Use an isolated worktree unless the owner explicitly approves an exception for that task. Preserve existing local work.
 - Perform isolated builds, automated tests and package verification.
-- Report implementation results, limitations and unresolved issues.
+- Report implementation results, limitations and unresolved issues. Prepare GitHub submissions when authorised.
 
 ### Repository owner
 
@@ -54,20 +59,18 @@ Repository documentation and current owner instructions take precedence over ass
 - Versioned Kiln SDK tools: `~/.local/opt/kiln-sdk/`.
 - API documentation: official Kiln references below and the local, offline Kiln MCP server for version-specific checks.
 
-Reuse the existing environment. Do not recreate the container, reinstall dependencies or rebuild upstream Kiln unnecessarily.
+Run all local development builds inside the existing `kiln-build` Distrobox. Use the verified toolchain and the affected mod’s documented procedures. Host OS changes and tool installation, upgrades or replacement require owner authorisation. Do not recreate the container, reinstall dependencies or rebuild upstream Kiln unnecessarily.
 
 Verify the current SDK and MCP versions when relevant. Historical versions in documentation are worked examples, not permanent pins.
 
 Do not change unrelated mods' SDK pins.
 
-### Starting Codex
+### Starting Codex CLI (fallback)
 
 From the host:
 
 ```bash
 distrobox enter kiln-build
-cd "$HOME/Projects/kiln-mods"
-git status --short --branch
 ```
 
 For investigation:
@@ -76,28 +79,27 @@ For investigation:
 codex --sandbox read-only
 ```
 
-For implementation:
+For implementation, set `TASK_WORKTREE` to the absolute path of the dedicated task worktree inside `kiln-build`. Enter it and inspect the worktree root, current branch and local changes:
+
+```bash
+cd -- "${TASK_WORKTREE:?set the task worktree path}" &&
+    git rev-parse --show-toplevel &&
+    git status --short --branch
+```
+
+Confirm the printed root and branch match the assigned task and account for any local changes. Once confirmed, launch the CLI from that same shell and directory:
 
 ```bash
 codex --sandbox workspace-write --add-dir "$HOME/Downloads"
 ```
 
-Follow the documented sandbox and approval configuration. Distrobox shares the host home directory and is not a security boundary.
+Request access scoped to the task when a write is blocked. Preserve the sandbox and approval settings. Distrobox shares the host home directory and is not a security boundary.
 
 ## Development lifecycle
 
-1. Investigate the requirement or defect.
-2. Agree the proposed solution and acceptance criteria.
-3. ChatGPT prepares the Codex implementation prompt.
-4. Codex verifies repository state and creates a dedicated feature branch.
-5. Codex consults Kiln MCP, implements changes and updates relevant documentation and tests.
-6. Codex runs isolated builds, automated tests and `git diff --check`.
-7. Codex produces and verifies an installable mod ZIP in `~/Downloads`.
-8. The owner imports the package and performs gameplay acceptance testing.
-9. Following acceptance and explicit authorisation, commit, push and open a PR.
-10. ChatGPT independently reviews the actual implementation and CI results.
-11. Resolve outstanding findings before an authorised merge, tag and release.
-12. Verify successful publication.
+Follow the [development lifecycle](docs/DEVELOPMENT-WORKFLOW.md#development-lifecycle). Agree requirements and acceptance criteria with the owner before implementation. Before owner gameplay acceptance, follow the [independent review requirements](#independent-review) for the worktree. Codex corrects findings and provides updated evidence for review.
+
+For gameplay changes, owner acceptance of the installable ZIP and explicit submission authorisation precede commit, push and PR creation. Documentation-only work normally requires review and submission authorisation without gameplay testing. Independently review the actual PR changes and CI results, and resolve findings before an authorised merge, tag or release. Publish the exact approved, gameplay-tested artifacts and verify downloaded release assets against the approved SHA-256 checksums.
 
 Do not skip acceptance or review stages. Report any stage that cannot be completed.
 
@@ -113,7 +115,7 @@ The official Kiln agent skill is installed at `~/.codex/skills/kiln-modding/SKIL
 For all Kiln-dependent development, compatibility investigations and API reviews:
 
 1. Read and apply the official kiln-modding skill.
-2. Use the official Kiln MCP server when available.
+2. Use the hosted official Kiln MCP for general knowledge and API discovery when available.
 3. Verify exact API signatures, supported features, capability guards and minimum supported API versions. Do not invent APIs, signatures or capabilities.
 4. Consult official examples, thread-safety requirements and lifecycle contracts.
 5. Review relevant release notes and known limitations. Report unsupported functionality and TestKit limitations explicitly.
@@ -122,6 +124,8 @@ For all Kiln-dependent development, compatibility investigations and API reviews
 8. Distinguish static source evidence, automated tests and actual gameplay verification.
 
 ### Version compatibility
+
+Select the SDK per task. Maintain an existing mod on its pin unless an authorised change requires an upgrade. Identify the selected SDK for each new feature or compatibility investigation. Verify APIs and capability guards with the matching offline MCP or equivalent local SDK evidence. Where available, compare the MCP bundle identity, compilation SDK and package provenance. Report an unavailable target SDK or matching MCP and the resulting evidence gap. Never silently substitute a version or upgrade mods collectively.
 
 Do not assume that an API documented by the latest skill or MCP server exists in the project's pinned SDK. Documentation describing a capability does not establish its runtime availability.
 
@@ -143,18 +147,16 @@ The official skill supplements the instructions in AGENTS.md, including independ
 
 Keep changes focused on the agreed scope. Preserve existing behaviour unless a change is explicitly required.
 
-Use the affected mod's documented build and test procedures. Prefer isolated builds over full repository or upstream builds.
+Use the affected mod's documented build and test procedures. Run `git diff --check` and produce and verify the installable ZIP in `~/Downloads` for package changes. Prefer isolated builds over full repository or upstream builds.
 
 For each implementation, report:
 
-- Feature branch and files changed.
+- Worktree path, branch, base commit, implementation commit when available, changed files and working tree status.
 - Implementation summary.
 - Relevant Kiln API and capability findings.
 - Automated test and build results.
 - Known limitations and untested scenarios.
-- Absolute path to the installable ZIP.
-- ZIP integrity verification and SHA-256 checksum.
-- Package contents verification.
+- If the task produces a package, report the absolute ZIP path, verified contents, integrity check result and SHA-256 checksum.
 
 Do not package Kiln runtime assemblies within mod ZIPs.
 
@@ -172,6 +174,7 @@ Do not claim gameplay PASS based on compilation or automated tests.
 - Do not automatically deploy mods to active Kiln profiles.
 - Do not automatically launch Enshrouded.
 - Do not commit, push or open PRs without authorisation at the appropriate development stage.
+- Leave maintainer edits disabled on PRs to the owner’s kiln-mods repository wherever the option applies.
 - Do not merge, tag or publish releases without explicit authorisation.
 
 ### Upstream and third-party repositories
@@ -190,7 +193,7 @@ Approval to modify this repository does not constitute approval to modify upstre
 
 ## Independent review
 
-ChatGPT reviews actual implementation evidence, not merely Codex's summary.
+ChatGPT Work is the preferred interface for independent review. Whichever interface the reviewer uses, conduct worktree and PR reviews in a session separate from implementation. Inspect the implementation worktree and actual Git diff. Use the handover to locate SDK evidence, regression tests, build logs, package provenance, ZIP contents, integrity results and SHA-256 checksums where available.
 
 Review:
 
