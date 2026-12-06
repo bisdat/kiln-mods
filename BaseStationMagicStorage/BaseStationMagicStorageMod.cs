@@ -140,7 +140,7 @@ public sealed class BaseStationMagicStorageMod : Mod
             usage: "status|bases|list|sinks|stock|plan [n]|station on|off|all on|off|enable [n]|disable|target n|fill on|off|collect on|off|exclude|include",
             description: "Opt-in Magic Chest automation of base production stations.");
         Context.Tick.Pre += OnTick;
-        Log.Info("Base Station Magic Storage v0.1.4 loaded: all 26 supported station types share finished outputs by default " +
+        Log.Info("Base Station Magic Storage v0.1.5 loaded: all 27 supported station types share finished outputs by default " +
                  "in every base; sharing ignores legacy base policies. Auto-fill and auto-collection remain OFF by default.");
     }
 
@@ -258,6 +258,7 @@ public sealed class BaseStationMagicStorageMod : Mod
             "T6_Improved_Grinder_Factory" => enabled.Mill,
             "T1_Drying_Rack_Factory" => enabled.DryingRack,
             "T1_Forge_Factory" => enabled.Forge,
+            "T3_butter_churn_factory" => enabled.ButterChurn,
             "T3_Oven_Factory" => enabled.Oven,
             "T2_Smelter_Factory" => enabled.Smelter,
             "T2_Table_Saw_Factory" => enabled.TableSaw,
@@ -368,7 +369,7 @@ public sealed class BaseStationMagicStorageMod : Mod
             if (verb == "status")
             {
                 var world = WorldId();
-                Say($"v0.1.4 config={(_configOk ? "OK" : "INVALID/OFF")}, " +
+                Say($"v0.1.5 config={(_configOk ? "OK" : "INVALID/OFF")}, " +
                     $"world={world ?? "none"}, stations={Stations.Available}, bases={Bases.Available}, " +
                     $"scanned={Stations.Scanned}, read={Capabilities.Is(Stations.ReadCapability)}, " +
                     $"fill={Capabilities.Is(Stations.FillCapability)}, items.move={Capabilities.Is("items.move")}, " +

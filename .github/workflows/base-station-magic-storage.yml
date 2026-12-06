@@ -45,19 +45,19 @@ jobs:
       - name: Check official release SDK and compile mod
         run: bash scripts/build-compat.sh BaseStationMagicStorage
       - name: Verify package
-        run: test -s bin/Release/base-station-magic-storage-0.1.4.zip
+        run: test -s bin/Release/base-station-magic-storage-0.1.5.zip
       - name: Upload installable package and SDK provenance
         uses: actions/upload-artifact@v4
         with:
-          name: base-station-magic-storage-0.1.4
+          name: base-station-magic-storage-0.1.5
           path: |
-            bin/Release/base-station-magic-storage-0.1.4.zip
+            bin/Release/base-station-magic-storage-0.1.5.zip
             bin/Release/kiln-sdk-provenance.json
           if-no-files-found: error
           retention-days: 90
 
   release:
-    name: Publish Base Station Magic Storage v0.1.4
+    name: Publish Base Station Magic Storage v0.1.5
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: package
     runs-on: ubuntu-24.04
@@ -66,12 +66,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: base-station-magic-storage-0.1.4
+          name: base-station-magic-storage-0.1.5
           path: dist
       - name: Validate installable package and SDK provenance
         shell: bash
         run: |
-          test -s dist/base-station-magic-storage-0.1.4.zip
+          test -s dist/base-station-magic-storage-0.1.5.zip
           test -s dist/kiln-sdk-provenance.json
           python3 - <<'PY'
           import json
@@ -80,29 +80,22 @@ jobs:
           assert data["tag"] == "v0.2.0-dev.29.17"
           assert data["version"] == "0.2.0-dev.29.17"
           assert data["mod_source_sha"] == "${{ github.sha }}"
-          print("Verified BSMS v0.1.4 build provenance")
+          print("Verified BSMS v0.1.5 build provenance")
           PY
       - name: Create version tag and publish accepted GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: base-station-magic-storage-v0.1.4
+          tag_name: base-station-magic-storage-v0.1.5
           target_commitish: ${{ github.sha }}
-          name: Base Station Magic Storage v0.1.4
+          name: Base Station Magic Storage v0.1.5
           prerelease: false
           draft: false
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
-            Base Station Magic Storage v0.1.4 — in-place output sharing for supported production stations, via Kiln #68 (built with Kiln dev.29.17 / mod API 0.2.9).
+            Adds Butter Churn as the 27th supported production station. Its default-on switch enables the existing output-sharing, named-chest collection and selected-recipe fill paths for Butter and Buttermilk.
 
-            - ShareOutputs defaults ON: supported production stations automatically lend only eligible finished outputs within the same Flame Altar base. No per-base enablement, manual station opt-in, or Magic Chest transfer is required.
-            - All 26 supported production-station type switches default ON and individually control sharing eligibility. Saved global configuration choices are respected.
-            - CollectOutputs defaults OFF: optional collection into dedicated, deposit-enabled Magic Chests named 'crafting output' remains available.
-            - Legacy per-base policy is retained ONLY for separately optional automatic filling/collection. Neither runs by default.
-            - Native station ingredient counts and Fill controls are supported on Kiln 0.2.0-dev.29.19 beta 2+ with Kiln on client and server. Earlier Kiln runtimes can register output sources but native Fill UI may not see them.
-            - Real-game acceptance PASS (20 Nov 2026): Forge showed 20 shared charcoal from Charcoal Kiln, consumed 2 directly using native Fill and produced 1 Metal Sheet. This is not a claim of completed queued-input, all-station-type, multiplayer or reload testing.
-            - The server-side Kiln API enforces source classification, same-base membership and transaction permissions. Output sharing is not cross-base.
-            - Verified CI: SDK compatibility, source contract tests and installable ZIP checks.
+            Built against Kiln dev.29.17 / mod API 0.2.9.
           files: |
-            dist/base-station-magic-storage-0.1.4.zip
+            dist/base-station-magic-storage-0.1.5.zip
             dist/kiln-sdk-provenance.json

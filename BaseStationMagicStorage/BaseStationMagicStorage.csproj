@@ -2,7 +2,7 @@
   <PropertyGroup>
     <KilnModId>base-station-magic-storage</KilnModId>
     <KilnModName>Base Station Magic Storage</KilnModName>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <Authors>bisdat</Authors>
     <Description>Opt-in production-station output sharing, Magic Chest collection and automatic filling.</Description>
     <PackageProjectUrl>https://github.com/bisdat/kiln-mods</PackageProjectUrl>
