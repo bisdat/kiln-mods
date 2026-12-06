@@ -232,6 +232,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.source_sha }}
+          # Compare the stable tag commit and this run using immutable Git trees.
+          fetch-depth: 0
 
       - name: Download verified SDK build artifacts
         uses: actions/download-artifact@v4
@@ -351,9 +353,9 @@ jobs:
 
             - **Mods built:** Survival QoL, Endless Chests, NoClip Toggle, Base Station Magic Storage, Gem Forge Magic Storage, Base Cleanup, Embervale Teleport and Survivor Crafting Warehouse. Enhanced Fishing Rod passed its separate data-only packaging check (workflow artifact only). BuildingToolsKiln and Rubble Remover are retired.
             - **SDK fingerprint:** ${{ needs.check.outputs.sdk_fingerprint }}
-            - **Mod source:** ${{ needs.check.outputs.source_sha }}
+            - **Compatibility build source:** ${{ needs.check.outputs.source_sha }}
             - **Checks:** release tag matches its published Git commit, official NuGet checksums verified, all eight managed builds and contract tests passed; data-only packaging checks passed. Endless Chests canonical JSON item IDs and the 100 audited repairs were validated against this exact Kiln source.
-            - **Provenance:** separate kiln-sdk-provenance-<mod>.json per mod, including the exact Kiln release, Git SHA and official SDK hashes.
+            - **Provenance:** separate kiln-sdk-provenance-<mod>.json per mod, including the exact Kiln release, Git SHA and official SDK hashes. A reused Warehouse ZIP retains its stable source commit.
 
             These are development compatibility prereleases, **not stable mod version upgrades or in-game acceptance**. Install manually through Kiln Library and back up saves before testing.
 

@@ -22,17 +22,33 @@ class WarehouseReuse(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
+        self.repo = self.folder / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        self.git("config", "user.name", "Warehouse test")
+        self.git("config", "user.email", "warehouse@example.invalid")
+        self.git("config", "commit.gpgsign", "false")
+        self.write_input("SurvivorWarehouse/Nav.cs", "stable")
+        self.dispatcher = (selector.ROOT / "scripts/build.sh").read_text()
+        self.write_input("scripts/build.sh", self.dispatcher)
+        self.stable_sha = self.commit()
+        self.write_input("OtherMod/Mod.cs", "unrelated")
+        self.write_input("SurvivorWarehouse/review/candidate.py", "review helper")
+        self.built_sha = self.commit()
+        checkout = patch.object(selector, "ROOT", self.repo)
+        checkout.start()
+        self.addCleanup(checkout.stop)
         self.package = self.folder / candidate.ARCHIVE
         self.package.write_bytes(b"fresh compatibility build")
         version = "0.2.0-dev.32.23"
         self.stable = {
             "version": version, "tag": "v" + version, "mod": "SurvivorWarehouse",
-            "mod_source_sha": "a" * 40, "release_target": "b" * 40, "checked_out_sha": "b" * 40,
+            "mod_source_sha": self.stable_sha, "release_target": "b" * 40, "checked_out_sha": "b" * 40,
             "official_assets_sha256": dict.fromkeys(selector.resolver.package_names(version), "c" * 64),
         }
         self.stable["sdk_fingerprint"] = selector.resolver.sdk_fingerprint(self.stable)
         self.metadata = self.folder / "kiln-sdk-provenance-SurvivorWarehouse.json"
-        self.metadata.write_text(json.dumps(self.stable))
+        self.metadata.write_text(json.dumps(dict(self.stable, mod_source_sha=self.built_sha)))
         self.stable["release_url"] = "stable release"
         self.tag = f"{candidate.MOD}-v{candidate.VERSION}"
         self.payload = io.BytesIO()
@@ -52,7 +68,20 @@ class WarehouseReuse(unittest.TestCase):
                        f"commits/{self.tag}": {"sha": self.stable["mod_source_sha"]}}
         self.lookup = self.enter_patch("release_json", side_effect=self.remote.__getitem__)
         self.download = self.enter_patch("read_asset", side_effect=self.asset)
-        self.verify = self.enter_patch("run", target=subprocess, side_effect=self.check_archive)
+        self.verify = self.enter_patch("check_call", target=subprocess, side_effect=self.check_archive)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.repo, text=True).strip()
+
+    def write_input(self, path, content):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "test revision")
+        return self.git("rev-parse", "HEAD")
 
     def enter_patch(self, name, target=selector, **kwargs):
         mock = patch.object(target, name, **kwargs)
@@ -63,16 +92,38 @@ class WarehouseReuse(unittest.TestCase):
         return {"kiln-sdk-provenance.json": json.dumps(self.stable).encode(),
                 "SHA256SUMS": self.sums, candidate.ARCHIVE: self.payload.getvalue()}[asset["name"]]
 
-    def check_archive(self, command, check):
-        self.assertTrue(check)
+    def check_archive(self, command):
         self.assertEqual(Path(command[-1]).read_bytes(), self.payload.getvalue())
         self.assertEqual(Path(command[-1]).name, candidate.ARCHIVE)
 
-    def test_exact_match_publishes_stable_bytes_and_provenance(self):
+    def test_unrelated_commit_publishes_stable_bytes_and_original_provenance(self):
+        self.assertNotEqual(self.stable_sha, self.built_sha)
         self.assertIn(self.digest, selector.select(self.folder))
         self.assertEqual(self.package.read_bytes(), self.payload.getvalue())
         self.assertEqual(json.loads(self.metadata.read_bytes()), self.stable)
         self.verify.assert_called_once()
+
+    def test_only_embervale_pin_changes_reuse_stable_zip(self):
+        self.git("checkout", "-q", "--detach", self.stable_sha)
+        old = self.dispatcher.split("  EmbervaleTeleport)\n    export KILN_RELEASE_TAG=")[1].splitlines()[0]
+        self.write_input("scripts/build.sh", self.dispatcher.replace(
+            "  EmbervaleTeleport)\n    export KILN_RELEASE_TAG=" + old,
+            "  EmbervaleTeleport)\n    export KILN_RELEASE_TAG=" + old + ".1"))
+        self.metadata.write_text(json.dumps(dict(self.stable, mod_source_sha=self.commit())))
+        self.assertIn(self.digest, selector.select(self.folder))
+        self.assertEqual(self.package.read_bytes(), self.payload.getvalue())
+        self.verify.assert_called_once()
+
+    def test_warehouse_pin_and_shared_dispatch_edits_keep_fresh_build(self):
+        for marker in ("  SurvivorWarehouse)\n    export KILN_RELEASE_TAG=v", "set -euo pipefail"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.dispatcher)
+                self.write_input("scripts/build.sh", self.dispatcher.replace(marker, marker + "1"))
+                self.assertFalse(selector.same_build_inputs(self.stable_sha, self.commit()))
+
+    def test_removed_build_dispatcher_keeps_fresh_build(self):
+        (self.repo / "scripts/build.sh").unlink()
+        self.assertFalse(selector.same_build_inputs(self.stable_sha, self.commit()))
 
     def test_missing_release_only_404_falls_back(self):
         for code in (404, 403, 500):
@@ -85,15 +136,33 @@ class WarehouseReuse(unittest.TestCase):
         self.download.assert_not_called()
         self.assert_fresh()
 
-    def test_draft_prerelease_and_other_commit_keep_build(self):
+    def test_draft_and_prerelease_keep_build(self):
         for flag in ("draft", "prerelease"):
             self.release[flag] = True
             selector.select(self.folder)
             self.release[flag] = False
-        self.remote[f"commits/{self.tag}"]["sha"] = "d" * 40
-        selector.select(self.folder)
         self.download.assert_not_called()
         self.assert_fresh()
+
+    def test_build_input_changes_keep_fresh_zip(self):
+        for path in ("SurvivorWarehouse/Nav.cs", "SurvivorWarehouse/SurvivorWarehouse.csproj",
+                     "SurvivorWarehouse/assets/icon.png", "SurvivorWarehouse/review/NewSource.cs",
+                     "LICENSE", "scripts/build-compat.py", "Directory.Build.props", "global.json", ".globalconfig"):
+            with self.subTest(path=path):
+                self.git("checkout", "-q", "--detach", self.built_sha)
+                self.write_input(path, "changed")
+                built = json.loads(self.metadata.read_bytes())
+                built["mod_source_sha"] = self.commit()
+                self.metadata.write_text(json.dumps(built))
+                self.assertIn("inputs differ", selector.select(self.folder))
+                self.assert_fresh()
+        self.download.assert_not_called()
+
+    def test_deleted_input_and_missing_commit(self):
+        (self.repo / "SurvivorWarehouse/Nav.cs").unlink()
+        self.assertFalse(selector.same_build_inputs(self.stable_sha, self.commit()))
+        with self.assertRaises(subprocess.CalledProcessError):
+            selector.same_build_inputs("f" * 40, self.built_sha)
 
     def test_different_official_package_bytes_keep_build(self):
         self.stable["official_assets_sha256"][next(iter(self.stable["official_assets_sha256"]))] = "e" * 64
@@ -124,7 +193,7 @@ class WarehouseReuse(unittest.TestCase):
         self.assert_fresh()
 
     def test_only_publish_selects_stable_zip_after_validation(self):
-        workflow = (selector.ROOT / ".github/workflows/kiln-latest.yml").read_text()
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/kiln-latest.yml").read_text()
         before, publish = workflow.split("\n  publish:", 1)
         run = "run: python3 scripts/select-warehouse-zip.py"
         self.assertNotIn(run, before)
