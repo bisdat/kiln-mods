@@ -31,6 +31,36 @@ def read_asset(asset):
     ])
 
 
+# The SDK consumes the project tree and the linked root LICENSE. Include new
+# project files by default. These specific review helpers and README ship outside
+# the ZIP. Keep external inputs in sync with the project and build entrypoints.
+BUILD_INPUTS = (
+    "SurvivorWarehouse", "LICENSE", "scripts/build.sh", "scripts/build-compat.sh",
+    "scripts/build-compat.py", "scripts/resolve-kiln-release.py",
+    "NuGet.Config", "global.json", "Directory.Build.props", "Directory.Build.targets",
+    "Directory.Build.rsp", "Directory.Packages.props", ".editorconfig", ".gitattributes",
+    ":(exclude)SurvivorWarehouse/README.md",
+    ":(exclude)SurvivorWarehouse/review/candidate.py",
+    ":(exclude)SurvivorWarehouse/review/install.sh",
+    ":(exclude)SurvivorWarehouse/review/uninstall.sh",
+    ":(exclude)SurvivorWarehouse/review/verify.sh",
+)
+
+
+def same_build_inputs(stable_sha, built_sha):
+    for sha in (stable_sha, built_sha):
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ValueError(f"Invalid Warehouse source commit: {sha!r}")
+    result = subprocess.run(
+        ["git", "diff", "--quiet", "--no-ext-diff", "--ignore-submodules=none",
+         stable_sha, built_sha, "--", *BUILD_INPUTS], cwd=ROOT,
+    )
+    if result.returncode == 1:
+        return False
+    result.check_returncode()
+    return True
+
+
 def select(folder):
     package, = folder.glob("survivor-warehouse-[0-9]*.zip")
     match = re.fullmatch(r"survivor-warehouse-(\d+\.\d+\.\d+)\.zip", package.name)
@@ -50,13 +80,15 @@ def select(folder):
         return "No published stable release; publishing compatibility build"
     if release["tag_name"] != tag:
         raise ValueError("Unexpected Warehouse release tag")
-    if release_json(f"commits/{tag}")["sha"] != built["mod_source_sha"]:
-        return "Stable tag has different source; publishing compatibility build"
+    stable_sha = release_json(f"commits/{tag}")["sha"]
+    built_sha = built["mod_source_sha"]
+    if not same_build_inputs(stable_sha, built_sha):
+        return f"Warehouse build inputs differ ({stable_sha} vs {built_sha}); publishing compatibility build"
 
     assets = {asset["name"]: asset for asset in release["assets"]}
     provenance = read_asset(assets["kiln-sdk-provenance.json"])
     stable = json.loads(provenance)
-    if stable["mod"] != "SurvivorWarehouse" or stable["mod_source_sha"] != built["mod_source_sha"]:
+    if stable["mod"] != "SurvivorWarehouse" or stable["mod_source_sha"] != stable_sha:
         raise ValueError("Stable provenance disagrees with Warehouse release tag")
     fingerprint = resolver.sdk_fingerprint(stable)
     if (stable["sdk_fingerprint"] != fingerprint or stable["checked_out_sha"] != stable["release_target"]
@@ -74,11 +106,12 @@ def select(folder):
         # The review verifier checks the bytes, both supported ZIP layouts and the manifest.
         (stage / "SHA256SUMS").write_text(f"{digest}  {package.name}\n")
         candidate.read_candidate(stage, version)
-        subprocess.run(["dotnet", "run", "--project", str(ROOT / "tests/kiln-release/navigation"),
-                        "--", str(archive.resolve())], check=True)
+        subprocess.check_call(["dotnet", "run", "--project", str(ROOT / "tests/kiln-release/navigation"),
+                               "--", str(archive.resolve())])
         archive.replace(package)
         metadata.write_bytes(provenance)
-    return f"Publishing verified stable {tag} ZIP, SHA-256 {digest}"
+    return (f"Publishing verified stable {tag} ZIP, SHA-256 {digest}; "
+            f"Warehouse build inputs match at {stable_sha} and {built_sha}")
 
 
 if __name__ == "__main__":

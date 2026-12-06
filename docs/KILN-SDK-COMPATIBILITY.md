@@ -126,11 +126,19 @@ prebuilds.
 
 ## Warehouse compatibility asset
 
-After all compatibility checks pass, publication looks up the stable Warehouse
-release for the built mod version. When its tag resolves to the exact mod source
-commit and its provenance matches the verified SDK fingerprint, publication uses
-the stable ZIP and its provenance. It verifies the published SHA256SUMS entry,
-package manifest and native navigation references in the packaged assembly first.
-A missing stable release, different tag commit or different verified SDK keeps
-the freshly built compatibility asset. Invalid matching release evidence stops
-publication. A forced run still builds and tests every project.
+After all compatibility checks pass, publication resolves the stable Warehouse
+tag for the built version and compares its Git tree with the compatibility
+build commit. The inputs include the Warehouse project tree (including new
+assets), its linked root LICENSE, shared build and SDK resolution scripts, and
+root compiler and restore configuration. The Warehouse README and four loose
+review helpers are excluded. Changes to other mods, tests and publication logic
+allow reuse. When the project gains a linked file or external build import,
+update `BUILD_INPUTS` in `scripts/select-warehouse-zip.py` with that dependency.
+
+Reuse also requires the stable provenance to identify the tag commit and the
+exact verified Kiln SDK fingerprint (version, upstream commit, and official
+SDK and API package hashes). Publication checks the stable SHA256SUMS entry,
+manifest and native navigation references before copying the stable ZIP and
+its original provenance. The compatibility release identifies the commit built
+by this run. Different inputs or a different SDK keep the fresh ZIP. Invalid
+evidence stops publication. Forced runs still build and test every project.
