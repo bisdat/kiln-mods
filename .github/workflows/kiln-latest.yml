@@ -11,6 +11,7 @@ on:
       - 'scripts/resolve-kiln-release.py'
       - 'scripts/build-compat.sh'
       - 'scripts/build-compat.py'
+      - 'scripts/select-warehouse-zip.py'
       - 'tests/kiln-release/**'
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - 'scripts/resolve-kiln-release.py'
       - 'scripts/build-compat.sh'
       - 'scripts/build-compat.py'
+      - 'scripts/select-warehouse-zip.py'
       - 'tests/kiln-release/**'
   schedule:
     - cron: '17 5 * * *'
@@ -323,6 +325,15 @@ jobs:
           for asset in published:
               print("Ready:", asset)
           PY
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Select verified Warehouse release ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/select-warehouse-zip.py
 
       - name: Publish source-and-release-specific GitHub prerelease
         uses: softprops/action-gh-release@v2

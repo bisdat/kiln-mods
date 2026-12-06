@@ -123,3 +123,14 @@ If these prerelease candidates and early SDK-breakage warnings are not being
 used, the daily poll can be removed entirely. Keep the manual dispatch and
 tooling-PR checks; no existing mod package depends on scheduled compatibility
 prebuilds.
+
+## Warehouse compatibility asset
+
+After all compatibility checks pass, publication looks up the stable Warehouse
+release for the built mod version. When its tag resolves to the exact mod source
+commit and its provenance matches the verified SDK fingerprint, publication uses
+the stable ZIP and its provenance. It verifies the published SHA256SUMS entry,
+package manifest and native navigation references in the packaged assembly first.
+A missing stable release, different tag commit or different verified SDK keeps
+the freshly built compatibility asset. Invalid matching release evidence stops
+publication. A forced run still builds and tests every project.
