@@ -1,12 +1,12 @@
-# Base Station Magic Storage — v0.1.4 output modes
+# Base Station Magic Storage — v0.1.5 Butter Churn support
 
-Standalone Kiln mod for production stations (FactoryStation: charcoal kilns, smelters, looms, grinders, seed beds and others) within a Flame Altar base. This mod requires Kiln **0.2.0-dev.29.17 / mod API 0.2.9** (upstream [issue #68](https://github.com/frostdev-ops/kiln/issues/68)). It retains the 26 station-type switches accepted in-game in v0.1.3.
+Standalone Kiln mod for production stations (FactoryStation: charcoal kilns, smelters, looms, grinders, seed beds and others) within a Flame Altar base. This mod requires Kiln **0.2.0-dev.29.17 / mod API 0.2.9** (upstream [issue #68](https://github.com/frostdev-ops/kiln/issues/68)). Butter Churn joins the 26 station types accepted in-game in v0.1.3.
 
 ## Output modes: Kiln Insert menu
 
-Open **Insert → Mods → Configs → Base Station Magic Storage**. There are **two independent checkboxes**, above the 26 station-type checkboxes:
+Open **Insert → Mods → Configs → Base Station Magic Storage**. There are **two independent checkboxes**, above the 27 station-type checkboxes:
 
-- **Share outputs** (`ShareOutputs`, default **ON**): finished products remain *in the producing station* and become available to same-base player crafting and `Stations.Fill`. Upstream Kiln only lends eligible finished outputs, not inputs, leftovers, or products that are also inputs. Requires `stations.output_sources` for the opt-in; `stations.craft_sources` and `stations.craft_ui` govern server player crafting and Kiln-client menu counts. **In-place sharing is global:** no per-base enablement, individual opt-in or `bstation` command is needed. The 26 type switches still apply. Legacy per-base policies govern only optional automatic fill/collection.
+- **Share outputs** (`ShareOutputs`, default **ON**): finished products remain *in the producing station* and become available to same-base player crafting and `Stations.Fill`. Upstream Kiln only lends eligible finished outputs, not inputs, leftovers, or products that are also inputs. Requires `stations.output_sources` for the opt-in; `stations.craft_sources` and `stations.craft_ui` govern server player crafting and Kiln-client menu counts. **In-place sharing is global:** no per-base enablement, individual opt-in or `bstation` command is needed. The 27 type switches still apply. Legacy per-base policies govern only optional automatic fill/collection.
 - **Collect outputs** (`CollectOutputs`, default **OFF**): retains v0.1.3 automatic transfer to explicitly named, deposit-enabled Magic Chests beginning with `crafting output`. Also respects the existing per-base `bstation collect on|off` policy.
 
 Both can be ON independently. **With both ON, the collector may empty the station's shared output into its named chest during the next scan.** For output to remain in producing stations, enable **Share outputs** and disable **Collect outputs**, then click **Apply**. Fresh configuration defaults to sharing without collection. Existing saved checkbox values remain authoritative, so if you tested an earlier v0.1.4 candidate, explicitly set **Share outputs ON / Collect outputs OFF** in the Insert menu.
@@ -21,7 +21,7 @@ BSMS records which output-source opt-ins it owns by world and stable station ide
 | --- | --- |
 | Share outputs | **ON** across all bases |
 | Collect outputs into named Magic Chests | **OFF** |
-| 26 globally supported station types | **ON** |
+| 27 globally supported station types | **ON** |
 | Per-base activation to share | **Not required** |
 | Automatic filling | **OFF** |
 | Automatic collection | **OFF** |
@@ -39,7 +39,7 @@ BSMS currently moves completed products into an explicitly named Magic Chest. A 
 - When **Collect outputs** is enabled, moves finished outputs through native Stations.Collect into **explicitly marked, deposit-enabled Magic Chests** named **crafting output**, optionally followed by any suffix. Matching ignores case and whitespace anywhere in the name. Those chests are then part of the base's normal crafting stock, making charcoal and other outputs immediately available to other production stations and to the blacksmith's native base-stock crafting. It leaves leftovers, inputs and ordinary chests alone.
 - **No output destination is selected automatically.** If there is no suitably named Magic Chest, or its name cannot be read reliably, finished products stay safely in the producing station. This prevents accidental deposits into Endless Chests named **Empty**, which are deliberately cleared by that mod.
 - Does not change recipe, select options, start/stop states or user decisions. Stopped, stop-pending and no-recipe stations are not auto-filled.
-- **26 type-level checkboxes:** each switch controls **every instance** of a station type in every base, including which stations can share outputs. Turning **Oven** OFF disables BSMS fill and collection at all ovens: cooked food stays at the ovens, with ordinary manual crafting unchanged. Turning it ON resumes the base's chosen automation. All default ON to preserve v0.1.2 behaviour. Legacy per-base opt-ins and exclusions still govern automatic fill/collection, **not in-place output sharing**. Each scan is serialized (up to 128 stations) and repeated errors are throttled.
+- **27 type-level checkboxes:** each switch controls **every instance** of a station type in every base, including which stations can share outputs. Turning **Oven** OFF disables BSMS fill and collection at all ovens: cooked food stays at the ovens, with ordinary manual crafting unchanged. Turning it ON resumes the base's chosen automation. All default ON to preserve v0.1.2 behaviour. Legacy per-base opt-ins and exclusions still govern automatic fill/collection, **not in-place output sharing**. Each scan is serialized (up to 128 stations) and repeated errors are throttled.
 - Fails closed when two configured altar policies merge into one base, or when its settings file is invalid.
 
 **This is base-local, not cross-base.** The API works on a station's own Flame Altar base. Even when Building Tools shows chests from another base, that is not part of Kiln.Bases stock.
@@ -49,7 +49,7 @@ FactoryStations are not ordinary hand-crafting workbenches or NPC crafting (whic
 
 ## Diagnosing source sharing
 
-In an unconfigured world, **Share outputs ON** and the 26 global station-type switches ON register eligible finished products automatically. No per-base enablement is required. Check `bstation status` for `v0.1.4` and `share=True`; check `bstation list` for `output-source=True` on the producing station and `outputs=` with actual finished products. A station's old `enabled=False` base-automation flag does **not** disable sharing.
+In an unconfigured world, **Share outputs ON** and the 27 global station-type switches ON register eligible finished products automatically. No per-base enablement is required. Check `bstation status` for `v0.1.5` and `share=True`; check `bstation list` for `output-source=True` on the producing station and `outputs=` with actual finished products. A station's old `enabled=False` base-automation flag does **not** disable sharing.
 
 For a consuming station, `bstation plan 1` (within 12 metres) reports the read-only recipe inputs and `shared station outputs=`. The native Fill UI requires **Kiln dev.29.19 beta 2 or newer** with Kiln on client and server. Ordinary input stock, recipe selection, station space, water and permissions remain relevant, and Creative Mode should be off for crafting-count tests.
 
@@ -57,11 +57,11 @@ Core in-game native station Fill test: **PASS (20 Nov 2026)** using Charcoal Kil
 
 ## In-game settings: one switch per production-station type
 
-Open the game's **Kiln Mods menu** (Insert or Mods in the game menu), then open **Configs → Base Station Magic Storage**. The 26 station types are individual checkboxes, exactly like the Survival QoL options. Click **Apply** to save changes. A checked box (ON) permits BSMS automation for **all instances** of that type. An unchecked box (OFF) prevents automatic filling **and** output collection for that entire type, everywhere in the world. Manual vanilla production continues normally.
+Open the game's **Kiln Mods menu** (Insert or Mods in the game menu), then open **Configs → Base Station Magic Storage**. The 27 station types are individual checkboxes, exactly like the Survival QoL options. Click **Apply** to save changes. A checked box (ON) permits BSMS automation for **all instances** of that type. An unchecked box (OFF) prevents automatic filling **and** output collection for that entire type, everywhere in the world. Manual vanilla production continues normally.
 
 **Example:** uncheck **Oven** and Apply. All ovens retain finished food, while enabled smelters, charcoal kilns and other types can continue sending finished items to the named Magic Chest `crafting output`.
 
-Settings are global across bases. They are stored by Kiln's config system in its active profile's `configDir`, in `base-station-magic-storage.json`, **not** the per-world/base policy JSON under the mod's data folder. Saved base policies remain relevant to **optional automation only**. The global station-type switch controls output sharing independently of any base-enabled flag; its OFF state excludes all instances of that type. Automatic fill and collection default OFF. All 26 switches default ON, so upgrading does not unexpectedly change collections. Unknown future station templates are not automated until explicitly supported and exposed in the menu.
+Settings are global across bases. They are stored by Kiln's config system in its active profile's `configDir`, in `base-station-magic-storage.json`, **not** the per-world/base policy JSON under the mod's data folder. Saved base policies remain relevant to **optional automation only**. The global station-type switch controls output sharing independently of any base-enabled flag; its OFF state excludes all instances of that type. Automatic fill and collection default OFF. All 27 station types default ON. Unknown future station templates are not automated until explicitly supported and exposed in the menu.
 
 **Name audit (10 corrections).** Names were checked against the [Official Enshrouded Wiki's production-station list](https://enshrouded.wiki.gg/wiki/Category:Production_Places) and [crafting equipment](https://enshrouded.wiki.gg/wiki/Crafting). Kiln's [client game catalogue](https://github.com/bisdat/kiln/blob/main/docs/kiln/modding/catalogs.md) provides authoritative English workshop names when generated from the user's installed game; the local catalogue is not stored in GitHub. The other 16 station types already have matching player-facing names.
 
@@ -105,9 +105,23 @@ Settings are global across bases. They are stored by Kiln's config system in its
 - Coloring Station (`ColoringStation`)
 - Coffee Drum Roaster (`CoffeeDrumRoaster`)
 - Ectoplasm Press (`EctoplasmPress`)
+- Butter Churn (`ButterChurn`)
 - Charcoal Kiln (`CharcoalKiln`)
 - Tanning Station (`TanningStation`)
 - Seafood Grill (`SeafoodGrill`)
+
+## Butter Churn
+
+Butter and Buttermilk are separate recipes. One craft uses 1 selected milk for 1 Butter or 5 selected milk for 5 Buttermilk. Choose Milk, Frizzy Goat Milk or Uncooked Fae Deer Milk at the churn. The fill target counts complete crafts, so a target of 3 from empty needs 3 or 15 selected milk respectively. With “use all ingredient options” enabled, the game can also consume other milk already in the churn.
+
+### Owner gameplay checks on Kiln dev.32.23 (pending)
+
+Use one churn inside a Flame Altar base with Creative and “use all ingredient options” off. Keep the backpack clear of test items. Stock all three milks in an ordinary Magic Chest and leave a dedicated, deposit-enabled Magic Chest named `crafting output` empty. Opt only the churn into base automation. Record counts around each operation and account for production cycles.
+
+1. With collection off, select Butter and Frizzy Goat Milk. Run `bstation plan 1`. Enable a target-one fill and check that it draws 1 selected milk from the chest and the cycle yields 1 Butter. For Buttermilk, select Uncooked Fae Deer Milk and preload 2. The plan should show 5 per craft and 2 held. Expect a debit of 3 and a batch of 5. Switch auto-fill off after each measured top-up. Check the other milk stocks and backpack.
+2. Enable sharing and keep collection off. Leave the product recipe selected and milk queued. With 3 finished Butter in the churn, supply the Oven’s other Shortcrust Pastry Base ingredients and remove other Butter sources. Its native Fill should spend exactly 3 Butter from the churn. For Buttermilk, confirm 5 finished items remain and `bstation list` reports five output items and an active source. This checks Buttermilk registration and classification. Verify that sharing preserves queued milk.
+3. Enable global and per-base collection. Check each recipe separately with its product still selected. The named chest should gain exactly the finished quantity, including all 5 Buttermilk from one batch. No milk should enter the sink or finished product enter the input chest. Check the queued milk against normal cycle consumption.
+4. With fill and collection eligible, turn Butter Churn off and apply. After the next scan, check for `type-enabled=False` and revocation of the BSMS-owned output source. With a finished product and an input shortfall, verify that the product stays and no new fill draws milk. Turn the switch on and verify participation resumes.
 
 ## Commands (admin only)
 
@@ -160,12 +174,19 @@ The shared output chest remains a normal Magic Chest, so downstream native recip
 Kiln stores world + persistent Flame Altar GUID policies in its per-mod data folder:
 kiln/data/base-station-magic-storage/base-station-magic-storage.json
 
-This is separate from the 26 global switches in Kiln Configs. **It has no effect on in-place output sharing.** A file is only written after an explicit setting command. Existing policies remain for optional auto-fill/collection; new worlds need no per-base commands for sharing. It is written through a temporary file; parse or write errors disable automation. Station exclusions use template and world position rounded to decimetres; if you move a station, exclude it again.
+This is separate from the 27 global switches in Kiln Configs. **It has no effect on in-place output sharing.** A file is only written after an explicit setting command. Existing policies remain for optional auto-fill/collection; new worlds need no per-base commands for sharing. It is written through a temporary file; parse or write errors disable automation. Station exclusions use template and world position rounded to decimetres; if you move a station, exclude it again.
 
 
 ## Build and test
 
-The candidate workflow builds with checksum-verified official Kiln v0.2.0-dev.29.14 SDK via `scripts/build-compat.sh BaseStationMagicStorage`. The PR builds the installable `base-station-magic-storage-0.1.3` artifact; after acceptance and merge to `main`, the release workflow publishes tag `base-station-magic-storage-v0.1.3` with the installable ZIP and SDK provenance.
+The isolated build uses the checksum-verified official SDK pinned by BSMS. Run the contracts and package the mod from the repository root:
+
+```bash
+python3 -m unittest discover -s tests/base-station-magic-storage -p 'test_*.py' -v
+KILN_RELEASE_TAG=v0.2.0-dev.29.17 KILN_SDK_VERSION=0.2.0-dev.29.17 bash scripts/build-compat.sh BaseStationMagicStorage
+```
+
+The installable ZIP and SDK provenance are written to `bin/Release/`.
 
 Acceptance confirmed in-game: 26 type-level checkboxes operate correctly, including ON/OFF, and the corrected station labels are displayed. With `fill=False`, output sharing or collection continues according to the two global checkboxes. No per-instance station selection or JSON editing is needed.
 

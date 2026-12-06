@@ -58,16 +58,18 @@ class Contracts(unittest.TestCase):
         for rejected in ("BSMS Output", "ordinary chest", "output crafting", "crafting-output"):
             with self.subTest(rejected=rejected):
                 self.assertFalse(matches(rejected))
-    def test_exactly_26_type_toggles(self):
+    def test_exactly_27_type_toggles(self):
         import re
         declared = re.findall(r"public bool (\w+) \{ get; set; \} = true;", CONFIG)
         declared = [n for n in declared if n != "ShareOutputs"]
-        self.assertEqual(len(declared), 26)
-        self.assertEqual(len(set(declared)), 26)
-        templates = re.findall(r'"(T\w+_Factory)"\s*=>\s*enabled\.(\w+)', SRC)
-        self.assertEqual(len(templates), 26)
+        self.assertEqual(len(declared), 27)
+        self.assertEqual(len(set(declared)), 27)
+        templates = re.findall(r'"(T\w+_[Ff]actory)"\s*=>\s*enabled\.(\w+)', SRC)
+        self.assertEqual(len(templates), 27)
         self.assertEqual(set(declared), {property for _, property in templates})
-        self.assertEqual(len({template for template, _ in templates}), 26)
+        self.assertEqual(len({template for template, _ in templates}), 27)
+        self.assertIn("ButterChurn", declared)
+        self.assertIn(("T3_butter_churn_factory", "ButterChurn"), templates)
         self.assertIn('T3_Oven_Factory" => enabled.Oven', SRC)
         self.assertIn('T6_Medieval_Grill_Factory" => enabled.SeafoodGrill', SRC)
         self.assertIn('T2_Fireplace_Factory" => enabled.CookingStation', SRC)
@@ -140,7 +142,7 @@ class Contracts(unittest.TestCase):
 
     def test_sdk(self):
         self.assertIn("Kiln.Sdk/0.2.0-dev.29.17", PROJ)
-        self.assertIn("<Version>0.1.4</Version>", PROJ)
+        self.assertIn("<Version>0.1.5</Version>", PROJ)
         self.assertIn("<KilnSide>server</KilnSide>", PROJ)
         self.assertIn("**Base automation default OFF.**", README)
         self.assertIn("not cross-base", README)

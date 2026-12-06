@@ -4,7 +4,7 @@ using Kiln;
 namespace Bisdat.BaseStationMagicStorage;
 
 /// <summary>
-/// 26 global production-station TYPE switches, shown as checkboxes in the
+/// 27 global production-station TYPE switches, shown as checkboxes in the
 /// in-game Kiln Mods -> Base Station Magic Storage configuration (like Survival QoL).
 /// All instances of the same type share one switch, across every Flame Altar base.
 /// Type switches govern in-place output sharing by default, and optional automation.
@@ -86,6 +86,9 @@ public sealed class BSMSStationConfig
 
     [Comment("Ectoplasm Press: share finished outputs and permit optional auto-fill/collection when separately enabled.")]
     public bool EctoplasmPress { get; set; } = true;
+
+    [Comment("Butter Churn: share finished outputs and permit optional auto-fill/collection when separately enabled.")]
+    public bool ButterChurn { get; set; } = true;
 
     [Comment("Charcoal Kiln: share finished outputs and permit optional auto-fill/collection when separately enabled.")]
     public bool CharcoalKiln { get; set; } = true;
