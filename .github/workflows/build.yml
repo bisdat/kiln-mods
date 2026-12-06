@@ -21,16 +21,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   package:
     name: Build and package mod
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout mods repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -61,7 +64,7 @@ jobs:
           test -s "bin/Release/survival-qol-$version.zip"
 
       - name: Upload installable Kiln package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: survival-qol-package
           path: bin/Release/survival-qol-*.zip
@@ -77,13 +80,13 @@ jobs:
       contents: write
     steps:
       - name: Download packaged mod
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: survival-qol-package
           path: dist
 
       - name: Attach installable ZIP to versioned GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/survival-qol-*.zip
           fail_on_unmatched_files: true

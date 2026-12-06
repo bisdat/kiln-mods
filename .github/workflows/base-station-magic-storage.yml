@@ -27,6 +27,9 @@ concurrency:
   group: bsms-package-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   package:
     name: Compile and package accepted mod
@@ -36,8 +39,8 @@ jobs:
       KILN_SDK_VERSION: 0.2.0-dev.29.17
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - name: Validate contracts
@@ -47,7 +50,7 @@ jobs:
       - name: Verify package
         run: test -s bin/Release/base-station-magic-storage-0.1.5.zip
       - name: Upload installable package and SDK provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: base-station-magic-storage-0.1.5
           path: |
@@ -64,7 +67,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: base-station-magic-storage-0.1.5
           path: dist
@@ -83,7 +86,7 @@ jobs:
           print("Verified BSMS v0.1.5 build provenance")
           PY
       - name: Create version tag and publish accepted GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: base-station-magic-storage-v0.1.5
           target_commitish: ${{ github.sha }}

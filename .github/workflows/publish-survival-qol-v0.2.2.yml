@@ -13,6 +13,9 @@ permissions:
   actions: read
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   publish:
     name: Create v0.2.2 tag and attach validated Survival QoL package
@@ -23,7 +26,7 @@ jobs:
       MERGE_SHA: 8419c4734e3161c9e95e87750ec9b005fe3bdb45
     steps:
       - name: Checkout full repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 

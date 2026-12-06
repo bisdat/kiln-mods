@@ -37,6 +37,9 @@ concurrency:
   group: kiln-latest-release-follow
   cancel-in-progress: false
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   check:
     name: Verify newest Kiln SDK and active source
@@ -50,7 +53,7 @@ jobs:
       build: ${{ steps.gate.outputs.build }}
       cache_hit: ${{ steps.cache.outputs.cache-hit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Record exact active mod source revision
         id: source
@@ -60,7 +63,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "short=${sha:0:12}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -80,7 +83,7 @@ jobs:
 
       - name: Find prior successful build for this SDK release
         id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .kiln-release-success.txt
           key: kiln-sdk-verified-all9-v2-${{ steps.release.outputs.sdk_fingerprint }}
@@ -115,11 +118,11 @@ jobs:
       KILN_SDK_FINGERPRINT: ${{ needs.check.outputs.sdk_fingerprint }}
     steps:
       - name: Check out exact verified mod source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.check.outputs.source_sha }}
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -186,7 +189,7 @@ jobs:
         run: cp bin/Release/kiln-sdk-provenance.json "bin/Release/kiln-sdk-provenance-${{ matrix.mod }}.json"
 
       - name: Upload verified compatibility package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: "kiln-${{ needs.check.outputs.release_version }}-${{ matrix.mod }}"
           path: |
@@ -203,13 +206,13 @@ jobs:
     name: Enhanced Fishing Rod data-pack checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.check.outputs.source_sha }}
       - run: python3 -m unittest discover -s EnhancedFishingRod/tests -v
       - run: python3 EnhancedFishingRod/package.py
       - run: unzip -t dist/enhanced-fishing-rod-0.1.0.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: compatibility-enhanced-fishing-rod
           path: dist/enhanced-fishing-rod-*.zip
@@ -229,14 +232,14 @@ jobs:
       EXPECTED_SDK_FINGERPRINT: ${{ needs.check.outputs.sdk_fingerprint }}
       EXPECTED_SOURCE_SHA: ${{ needs.check.outputs.source_sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.check.outputs.source_sha }}
           # Compare the stable tag commit and this run using immutable Git trees.
           fetch-depth: 0
 
       - name: Download verified SDK build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: kiln-${{ needs.check.outputs.release_version }}-*
           path: dist
@@ -328,7 +331,7 @@ jobs:
               print("Ready:", asset)
           PY
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -338,7 +341,7 @@ jobs:
         run: python3 scripts/select-warehouse-zip.py
 
       - name: Publish source-and-release-specific GitHub prerelease
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ needs.check.outputs.source_sha }}
@@ -367,7 +370,7 @@ jobs:
     steps:
       - name: Save verified SDK and source provenance
         run: echo "${{ needs.check.outputs.sdk_fingerprint }} ${{ needs.check.outputs.release_tag }} ${{ needs.check.outputs.source_sha }}" > .kiln-release-success.txt
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         with:
           path: .kiln-release-success.txt
           key: kiln-sdk-verified-all9-v2-${{ needs.check.outputs.sdk_fingerprint }}

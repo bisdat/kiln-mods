@@ -25,6 +25,9 @@ concurrency:
   group: noclip-toggle-build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   package:
     name: Build NoClip Toggle against official Kiln SDK
@@ -33,8 +36,8 @@ jobs:
       # Avoid unauthenticated GitHub release API rate limits (HTTP 403).
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - name: Verify NoClip Toggle API boundary
@@ -42,7 +45,7 @@ jobs:
       - name: Verify published Kiln SDK and package mod
         run: bash scripts/build-compat.sh NoClipToggle
       - name: Upload installable ZIP and SDK provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: noclip-toggle-0.1.2
           path: |

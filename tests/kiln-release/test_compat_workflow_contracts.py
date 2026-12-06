@@ -90,7 +90,7 @@ class CompatibilityWorkflowContracts(unittest.TestCase):
     def test_identity_precedes_lookup_and_is_used_through_publication(self):
         s = self.source
         self.assertLess(s.index("run: python3 scripts/resolve-kiln-release.py"),
-                        s.index("uses: actions/cache/restore@v4"))
+                        s.index("uses: actions/cache/restore@v5"))
         self.assertNotIn("kiln-sdk-verified-all7-v1-", s)
         self.assertNotIn("restore-keys:", s)
         self.assertIn('KILN_SDK_FINGERPRINT: ${{ needs.check.outputs.sdk_fingerprint }}', s)
