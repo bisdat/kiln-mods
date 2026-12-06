@@ -144,8 +144,7 @@ class Mud37Tests(unittest.TestCase):
         self.assertIn("<Version>0.3.6</Version>",PROJ)
         self.assertIn("base-cleanup-0.3.6.zip",FLOW)
         self.assertIn("base-cleanup-precommit-backups-0.3.6-test",FLOW)
-        self.assertIn("github.event_name == 'push'",FLOW)
-        self.assertIn("github.ref == 'refs/heads/main'",FLOW)
+        self.assertIn("uses: actions/upload-artifact@",FLOW)
         self.assertIn("  pull_request:",FLOW)
 
 if __name__=="__main__":
