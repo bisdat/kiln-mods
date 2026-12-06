@@ -29,6 +29,8 @@ class WarehouseReuse(unittest.TestCase):
         self.git("config", "user.email", "warehouse@example.invalid")
         self.git("config", "commit.gpgsign", "false")
         self.write_input("SurvivorWarehouse/Nav.cs", "stable")
+        self.dispatcher = (selector.ROOT / "scripts/build.sh").read_text()
+        self.write_input("scripts/build.sh", self.dispatcher)
         self.stable_sha = self.commit()
         self.write_input("OtherMod/Mod.cs", "unrelated")
         self.write_input("SurvivorWarehouse/review/candidate.py", "review helper")
@@ -101,6 +103,28 @@ class WarehouseReuse(unittest.TestCase):
         self.assertEqual(json.loads(self.metadata.read_bytes()), self.stable)
         self.verify.assert_called_once()
 
+    def test_only_embervale_pin_changes_reuse_stable_zip(self):
+        self.git("checkout", "-q", "--detach", self.stable_sha)
+        old = self.dispatcher.split("  EmbervaleTeleport)\n    export KILN_RELEASE_TAG=")[1].splitlines()[0]
+        self.write_input("scripts/build.sh", self.dispatcher.replace(
+            "  EmbervaleTeleport)\n    export KILN_RELEASE_TAG=" + old,
+            "  EmbervaleTeleport)\n    export KILN_RELEASE_TAG=" + old + ".1"))
+        self.metadata.write_text(json.dumps(dict(self.stable, mod_source_sha=self.commit())))
+        self.assertIn(self.digest, selector.select(self.folder))
+        self.assertEqual(self.package.read_bytes(), self.payload.getvalue())
+        self.verify.assert_called_once()
+
+    def test_warehouse_pin_and_shared_dispatch_edits_keep_fresh_build(self):
+        for marker in ("  SurvivorWarehouse)\n    export KILN_RELEASE_TAG=v", "set -euo pipefail"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.dispatcher)
+                self.write_input("scripts/build.sh", self.dispatcher.replace(marker, marker + "1"))
+                self.assertFalse(selector.same_build_inputs(self.stable_sha, self.commit()))
+
+    def test_removed_build_dispatcher_keeps_fresh_build(self):
+        (self.repo / "scripts/build.sh").unlink()
+        self.assertFalse(selector.same_build_inputs(self.stable_sha, self.commit()))
+
     def test_missing_release_only_404_falls_back(self):
         for code in (404, 403, 500):
             self.lookup.side_effect = HTTPError("", code, "", {}, None)
@@ -123,7 +147,7 @@ class WarehouseReuse(unittest.TestCase):
     def test_build_input_changes_keep_fresh_zip(self):
         for path in ("SurvivorWarehouse/Nav.cs", "SurvivorWarehouse/SurvivorWarehouse.csproj",
                      "SurvivorWarehouse/assets/icon.png", "SurvivorWarehouse/review/NewSource.cs",
-                     "LICENSE", "scripts/build-compat.py", "Directory.Build.props", "global.json"):
+                     "LICENSE", "scripts/build-compat.py", "Directory.Build.props", "global.json", ".globalconfig"):
             with self.subTest(path=path):
                 self.git("checkout", "-q", "--detach", self.built_sha)
                 self.write_input(path, "changed")

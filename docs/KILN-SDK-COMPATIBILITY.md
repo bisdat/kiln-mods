@@ -130,7 +130,9 @@ After all compatibility checks pass, publication resolves the stable Warehouse
 tag for the built version and compares its Git tree with the compatibility
 build commit. The inputs include the Warehouse project tree (including new
 assets), its linked root LICENSE, shared build and SDK resolution scripts, and
-root compiler and restore configuration. The Warehouse README and four loose
+root compiler and restore configuration, including `.globalconfig`. The shared
+build dispatcher is compared across both commits with only the SDK version
+in its standalone Embervale case ignored. The Warehouse README and four loose
 review helpers are excluded. Changes to other mods, tests and publication logic
 allow reuse. When the project gains a linked file or external build import,
 update `BUILD_INPUTS` in `scripts/select-warehouse-zip.py` with that dependency.

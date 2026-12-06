@@ -35,16 +35,26 @@ def read_asset(asset):
 # project files by default. These specific review helpers and README ship outside
 # the ZIP. Keep external inputs in sync with the project and build entrypoints.
 BUILD_INPUTS = (
-    "SurvivorWarehouse", "LICENSE", "scripts/build.sh", "scripts/build-compat.sh",
+    "SurvivorWarehouse", "LICENSE", "scripts/build-compat.sh",
     "scripts/build-compat.py", "scripts/resolve-kiln-release.py",
     "NuGet.Config", "global.json", "Directory.Build.props", "Directory.Build.targets",
-    "Directory.Build.rsp", "Directory.Packages.props", ".editorconfig", ".gitattributes",
+    "Directory.Build.rsp", "Directory.Packages.props", ".editorconfig", ".globalconfig", ".gitattributes",
     ":(exclude)SurvivorWarehouse/README.md",
     ":(exclude)SurvivorWarehouse/review/candidate.py",
     ":(exclude)SurvivorWarehouse/review/install.sh",
     ":(exclude)SurvivorWarehouse/review/uninstall.sh",
     ":(exclude)SurvivorWarehouse/review/verify.sh",
 )
+
+
+def warehouse_dispatch_inputs(script):
+    # Ignore just the version in the standalone Embervale case. Compare the
+    # Warehouse case, shared setup, and any unfamiliar shell code byte for byte.
+    return re.sub(
+        rb'(?m)^(  EmbervaleTeleport\)\n    export KILN_RELEASE_TAG=)v[0-9]+\.[0-9]+\.[0-9]+-dev(?:\.[0-9]+)+'
+        rb'(?=\n    exec bash "\$repo/scripts/build-compat\.sh" "\$mod"\n    ;;$)',
+        rb'\1<embervale-sdk>', script,
+    )
 
 
 def same_build_inputs(stable_sha, built_sha):
@@ -58,7 +68,17 @@ def same_build_inputs(stable_sha, built_sha):
     if result.returncode == 1:
         return False
     result.check_returncode()
-    return True
+    # Equal tree entries also cover two revisions without a shared dispatcher.
+    entries = [subprocess.check_output(["git", "ls-tree", sha, "--", "scripts/build.sh"], cwd=ROOT)
+               for sha in (stable_sha, built_sha)]
+    if entries[0] == entries[1]:
+        return True
+    # An addition, deletion, file type or mode change is a build-input change.
+    if any(not entry for entry in entries) or entries[0].split()[:2] != entries[1].split()[:2]:
+        return False
+    scripts = [subprocess.check_output(["git", "show", f"{sha}:scripts/build.sh"], cwd=ROOT)
+               for sha in (stable_sha, built_sha)]
+    return warehouse_dispatch_inputs(scripts[0]) == warehouse_dispatch_inputs(scripts[1])
 
 
 def select(folder):
