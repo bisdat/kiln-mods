@@ -40,15 +40,15 @@ jobs:
       - name: Exercise pinned Kiln native map control and hover fixtures
         run: bash .kiln-upstream/native/core/tests/test-ui-map.sh
       - name: Verify ZIP and manifest
-        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.7.zip
+        run: python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.8-protected.2.zip
       - name: Record package and provenance checksums
         working-directory: bin/Release
-        run: sha256sum embervale-teleport-0.1.7.zip kiln-sdk-provenance.json > SHA256SUMS
+        run: sha256sum embervale-teleport-0.1.8-protected.2.zip kiln-sdk-provenance.json > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: embervale-teleport-0.1.7
+          name: embervale-teleport-0.1.8-protected.2
           path: |
-            bin/Release/embervale-teleport-0.1.7.zip
+            bin/Release/embervale-teleport-0.1.8-protected.2.zip
             bin/Release/kiln-sdk-provenance.json
             bin/Release/SHA256SUMS
           if-no-files-found: error

@@ -1,6 +1,6 @@
-# Embervale Teleport 0.1.7
+# Embervale Teleport 0.1.8-protected.2
 
-Administrator travel from the Enshrouded world map. Requires Kiln 0.2.0-dev.32.12 / API 0.2.40. Import `embervale-teleport-0.1.7.zip` into Kiln Library with the game stopped. Select 0.1.7 on the host and client to use the native marker and map-close features. Retain the gameplay-accepted 0.1.6 package in the Library for rollback.
+Protected landing was confirmed in hosted Bazzite/Proton gameplay on Kiln 0.2.0-dev.32.22. The original dev.32.20 test host reported protected teleport unavailable. Dev.32.20 and dev.32.19 have no managed SDK assets. The build uses the official dev.32.18 SDK (API 0.2.46) and declares minimum API 0.2.45 for protected teleportation. With the game stopped, import `embervale-teleport-0.1.8-protected.2.zip` and select the candidate on the host and participating clients. Retain the accepted 0.1.7 for rollback.
 
 **Mouse:** Right-click for the game's normal marker, waypoint and ping actions. To teleport, point at the destination and hold **Shift + left mouse** for one second. Release early or press Escape to cancel.
 
@@ -8,14 +8,7 @@ Administrator travel from the Enshrouded world map. Requires Kiln 0.2.0-dev.32.1
 
 ## Multiplayer compatibility
 
-| Client | Server | Expected behaviour |
-|---|---|---|
-| 0.1.7 | 0.1.7 | Install the revised ZIP on both sides for controller requests. All gestures use the versioned movement action, marker validation and optional native map close. |
-| 0.1.6 | 0.1.7 | The host accepts the legacy GUID-only action and validates the clicked ground with its own policy. The client closes the map manually. |
-| 0.1.7 | 0.1.6 | Kiln rejects the unknown action before movement. The client asks for server version 0.1.7 and leaves the map open. There is no second request. |
-| Mod absent | 0.1.7 | The client mod is optional. The player can join without its teleport gestures. |
-
-Both supported movement paths share the server's administrator, session, replay, terrain and arrival checks. Mixed-version behaviour has been checked against the protocol and in simulations. Joined-client gameplay acceptance is pending.
+Candidate clients require a candidate host for protected travel. Older hosts refuse the new action. The candidate host still accepts the 0.1.7 and legacy requests with the same server checks. Use matching candidates for final outcome notifications after the map transport's ten-second deadline. The mod remains optional for players who do not use the gesture.
 
 ## Configuration
 
@@ -23,7 +16,7 @@ Kiln manages the following entries in the active profile. Restart the mod for en
 
 | File | JSON key | Default | Effect |
 |---|---|---|---|
-| embervale-teleport-client.json | `closeMapOnTeleport` | true | Close the captured screen after the host verifies the native move and immediate server position. Kiln waits up to five seconds for button release. A refusal is logged and consumes the close attempt. |
+| embervale-teleport-client.json | `closeMapOnTeleport` | true | Close the captured screen after the host verifies client-confirmed protected arrival at the validated destination. Kiln waits up to five seconds for button release. A refusal is logged and consumes the close attempt. |
 | embervale-teleport-client.json | `preferNativeMarkerHeight` | true | Try the game marker in the initiating click snapshot. A missing height, unsuitable landing or marker outside the projection tolerance (maximum 24 m) falls back to the clicked X/Z. Kiln-added markers remain outside the ground action. |
 | embervale-teleport-client.json | `allowUnclippedMapTargets` | true | Accept clicks inside the map projection and client window when the visible clip is unavailable. Requires mod restart. |
 | embervale-teleport-server.json | `landingValidation` | Balanced | Choose Balanced or Strict below. Existing Relaxed and Minimal configuration values both load as Balanced. |
@@ -39,7 +32,7 @@ Kiln manages the following entries in the active profile. Restart the mod for en
 | Maximum height variation | Two cells (1 m at 0.5 m/cell) | 0.5 m |
 | Ray confirmation | One geometrically valid crossing agreeing with terrain within 0.75 m | Two on separate ticks. Both column and ray elevations must repeat within 0.25 m, with identical material and voxel. |
 
-A marker is a height hint. The host checks its footprint, requires measured terrain within 0.75 m of the recorded height and independently checks the ground ray. Both policies reject invalid coordinates, origin hits, missing support, unknown or building material, stale requests and unauthorized players. Both use the native walkable-ground search, replication checkpoint, immediate transform verification and sustained arrival checks. A late rollback can still be reported after the map closes.
+A marker is a height hint. The host checks its footprint, requires measured terrain within 0.75 m of the recorded height and independently checks the ground ray. Both policies reject invalid coordinates, origin hits, missing support, unknown or building material, stale requests and unauthorized players. Both pass the validated landing to Kiln's protected trip with the default ground search, checkpoint, two-second settle, 30-second landing timeout and return-to-start recovery. The host waits for completion and checks the player, target, final and live positions before reporting success. Refusal, recovery and timeout keep the map open.
 
 ## Gameplay acceptance and rollback
 
@@ -51,9 +44,9 @@ A marker is a height hint. The host checks its footprint, requires measured terr
 6. Repeat flat, uneven and obstructed destinations in Balanced and Strict. Set the host radius to zero and repeat the obstruction. Turn off `closeMapOnTeleport` on the client and confirm successful travel leaves the map open. Restore your settings.
 7. With closing enabled, close and reopen the map during a submitted request. The replacement map must stay open. Try holding the controller activation through arrival, then release within five seconds. A longer hold leaves the map open. Check for a single move, normal controls and sustained arrival.
 8. Switch from mouse to controller and back. Check that only controller navigation shows the idle square and that progress disappears after cancel or submission. In Keys, use Listening to select LT, RT, LS and a shoulder chord in turn. Release it, return to the map and check the old button, the new chord, early release and B. Change the mouse modifier and the optional native menu in mod settings during the same session. Confirm your controller choice still works after leaving Settings and restarting the game. Select Unbound, restart again and check that neither RS nor the last chord starts a countdown. Restore your preferred binding in Keys.
-9. In joined play, repeat as admin and non-admin, and check the version combinations above. A denial leaves the player and map in place. No developer commands are needed.
+9. In joined play, repeat as admin and non-admin, and check the candidate on both sides. A denial leaves the player and map in place. No developer commands are needed.
 
-The owner completed gameplay testing and accepted the corrected 0.1.7 package. For rollback, stop the game and select the retained 0.1.6 Library package on the host and participating clients.
+On each OS, include a long trip into unloaded terrain and try a second gesture while protection is active. Record the destination, whether ground and collision were ready, and whether walking, falling and gliding return to normal. Capture the client and host logs with the request ID, outcome and client confirmation. If recovery or timeout occurs, record the final position and verify the map stays open. Windows 11 and joined-client gameplay remain unverified. To roll back, select 0.1.7 on both sides with the game stopped.
 
 ## Build and verification
 
@@ -62,7 +55,7 @@ From the repository root in kiln-build:
 ```bash
 dotnet run --project tests/embervale-teleport -c Release
 bash scripts/build.sh EmbervaleTeleport
-python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.7.zip
+python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.8-protected.2.zip
 bash .kiln-upstream/native/core/tests/test-ui-map.sh
 ```
 

@@ -9,13 +9,13 @@ from zipfile import ZipFile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("package", type=Path)
-parser.add_argument("--sdk-version", default="0.2.0-dev.32.12")
+parser.add_argument("--sdk-version", default="0.2.0-dev.32.18")
 args = parser.parse_args()
 package = args.package
 root = Path(__file__).resolve().parents[2]
 project = ET.parse(root / "EmbervaleTeleport/EmbervaleTeleport.csproj")
 services = project.findtext(".//KilnServices", "").split(";")
-if sorted(services) != sorted("Blocks Build Chat Client Map Network Permissions Queries Ui World".split()):
+if sorted(services) != sorted("Blocks Build Chat Client Combat Map Network Permissions Queries Rules Ui World".split()):
     raise SystemExit(f"Unexpected KilnServices declaration: {services}")
 prefix = "embervale-teleport/"
 expected_files = {
@@ -26,8 +26,8 @@ expected_files = {
 }
 expected_manifest = {
     "id": "embervale-teleport",
-    "version": "0.1.7",
-    "apiVersion": "0.2.40",
+    "version": "0.1.8-protected.2",
+    "apiVersion": "0.2.45",
     "side": "both",
     "clients": "none",
     "entryAssembly": "EmbervaleTeleport.dll",
@@ -47,7 +47,7 @@ with ZipFile(package) as archive:
     build = manifest.get("kilnBuild", {})
     if not build.get("version", "").startswith(args.sdk_version + "+") or not build.get("api"):
         raise SystemExit(f"Unexpected SDK build identity: {build}")
-    if args.sdk_version == "0.2.0-dev.32.12" and build["api"] != "0.2.40":
+    if args.sdk_version == "0.2.0-dev.32.18" and build["api"] != "0.2.46":
         raise SystemExit(f"Unexpected pinned SDK API: {build}")
     for name, source in (("LICENSE", root / "LICENSE"),
                          ("THIRD_PARTY_LICENSES.txt", root / "EmbervaleTeleport/THIRD_PARTY_LICENSES.txt")):

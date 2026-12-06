@@ -2,10 +2,10 @@ using Kiln;
 
 namespace EmbervaleTeleport;
 
-internal sealed record MovementNotice(string Id) : INetMessage<MovementNotice>
+internal sealed record TripNotice(string Id, bool Arrived, string Message) : INetMessage<TripNotice>
 {
-    public void Encode(NetWriter writer) => writer.String(Id);
-    public static MovementNotice Decode(ref NetReader reader) => new(reader.String(32) ?? "");
+    public void Encode(NetWriter writer) => writer.String(Id).Bool(Arrived).String(Message);
+    public static TripNotice Decode(ref NetReader reader) => new(reader.String(32), reader.Bool(), reader.String(2048));
 }
 
 public sealed class EmbervaleTeleportMod : Mod
@@ -18,6 +18,7 @@ public sealed class EmbervaleTeleportMod : Mod
     private IDisposable? _diagnosticAction;
     private IDisposable? _moveAction;
     private IDisposable? _legacyAction;
+    private IDisposable? _previousAction;
     private IDisposable? _command;
     private volatile bool _unloading;
 
@@ -25,11 +26,12 @@ public sealed class EmbervaleTeleportMod : Mod
     {
         // Register before a hosted world opens. A joined client's own registration is unused.
         _serverConfig = Config.Register<EmbervaleTeleportServerConfig>(ConfigKind.Server);
-        _notices = Network.Channel("embervale-teleport:movement", "1", required: false)
-            .Register<MovementNotice>((notice, _) => Client.Post(() => _gesture?.MovementAccepted(notice.Id)), NetDirection.ToClient);
+        _notices = Network.Channel("embervale-teleport:trip", "1", required: false)
+            .Register<TripNotice>((notice, _) => Client.Post(() => _gesture?.TripFinished(notice.Id, notice.Arrived, notice.Message)), NetDirection.ToClient);
         var permission = MapPermission.Custom(CheckMapPermission);
         _diagnosticAction = MapActions.Handle(DiagnosticActionId, permission, request => Handle(request, viaMap: true));
         _moveAction = MapActions.Handle(TravelRequest.Action, permission, request => Handle(request, viaMap: true));
+        _previousAction = MapActions.Handle(TravelRequest.PreviousAction, permission, request => Handle(request, viaMap: true));
         _legacyAction = MapActions.Handle(TravelRequest.LegacyAction, permission, request => Handle(request, viaMap: true));
         if (Chat.Available)
         {
@@ -54,6 +56,7 @@ public sealed class EmbervaleTeleportMod : Mod
         _gesture?.Dispose();
         _notices?.Dispose();
         _command?.Dispose();
+        _previousAction?.Dispose();
         _legacyAction?.Dispose();
         _moveAction?.Dispose();
         _diagnosticAction?.Dispose();
@@ -152,7 +155,7 @@ public sealed class EmbervaleTeleportMod : Mod
         // Use the same server-resolved identity for the chat and map paths.
         var sender = player.SteamId != 0 ? (player.SteamId, Guid.Empty, EntityId.None) :
             player.HasCharacter ? (0UL, player.CharacterId, EntityId.None) : (0UL, Guid.Empty, request.Player);
-        var movement = request.Action is TravelRequest.Action or TravelRequest.LegacyAction;
+        var movement = request.Action is TravelRequest.Action or TravelRequest.PreviousAction or TravelRequest.LegacyAction;
         var movementUncertain = false;
         var admission = _requests.Admit(session, sender, nonce, movement);
         if (admission != Admission.Accepted)
@@ -160,7 +163,7 @@ public sealed class EmbervaleTeleportMod : Mod
             {
                 Admission.Duplicate => "This request was already received.",
                 Admission.Busy => "You already have a request in progress.",
-                Admission.Uncertain => "A previous native move has an unknown outcome in this world.",
+                Admission.Uncertain => "A previous protected trip has an unknown outcome in this world.",
                 Admission.Full => "The server reached this world's request limit.",
                 _ => "This world is no longer accepting requests.",
             }));
@@ -180,7 +183,26 @@ public sealed class EmbervaleTeleportMod : Mod
             if (movement)
             {
                 bool Current() => PlayerIsCurrent() && Allowed() && Available();
-                return Report(await Move(request, travel, Current, value => movementUncertain = value));
+                var result = await Move(request, travel, Current, value => movementUncertain = value);
+                // The protected trip can outlive the ten-second map-action reply window.
+                if (request.Action == TravelRequest.Action && PlayerIsCurrent())
+                {
+                    var notice = new TripNotice(nonce.ToString("N"), result.Ok, result.Message ?? result.Reason ?? "Trip ended.");
+                    if (request.Hosted) Client.Post(() => _gesture?.TripFinished(notice.Id, notice.Arrived, notice.Message));
+                    else
+                    {
+                        try
+                        {
+                            if (_notices?.SendTo(request.Player, notice) != true)
+                                Context.Log.Warn($"Trip notice id={nonce:N} could not be delivered.");
+                        }
+                        catch (InvalidOperationException error)
+                        {
+                            Context.Log.Warn($"Trip notice id={nonce:N} unavailable. {error.Message}");
+                        }
+                    }
+                }
+                return Report(result);
             }
             var search = new TerrainSearchResult(TerrainSearchStatus.Unresolved);
             var terrain = await Preflight.Resolve(x, z, PlayerIsCurrent, Allowed, Available,
@@ -241,9 +263,19 @@ public sealed class EmbervaleTeleportMod : Mod
         }
     }
 
+    private static bool ProtectionAvailable() => Capabilities.Is("kiln.rules") && ProtectedTeleport.Available;
+
     private async Task<MapActionResult> Move(MapActionRequest request, TravelRequest travel, Func<bool> current, Action<bool> uncertain)
     {
-        if (!Capabilities.Is("kiln.build") || !Teleport.Available || !Capabilities.Is("build.read") || Build.Grid is not { } grid)
+        if (!ProtectionAvailable())
+        {
+            Context.Log.Info($"Protected teleport diagnostic id={travel.Id:N}, " +
+                $"rules={Capabilities.Is("kiln.rules")}, protected={ProtectedTeleport.Available}, " +
+                $"combat={Combat.Available}, falls={Combat.Status?.Falls.ToString() ?? "unknown"}, " +
+                $"world={World.Available}, teleport={Teleport.Available}.");
+            return MapActionResult.Refuse("Protected teleport is unavailable on this host.");
+        }
+        if (!Capabilities.Is("kiln.build") || !Capabilities.Is("build.read") || Build.Grid is not { } grid)
             return MapActionResult.Fail("Server terrain or teleport service unavailable.");
         var nonce = travel.Id;
         var mode = _serverConfig.Value.LandingValidation;
@@ -251,7 +283,7 @@ public sealed class EmbervaleTeleportMod : Mod
         var budget = new LandingBudget();
         var started = Environment.TickCount64;
         var until = started + Math.Min(6000, (long)request.TimeLeft.TotalMilliseconds - 3500);
-        bool Active() => current() && Environment.TickCount64 < until && Teleport.Available && Capabilities.Is("build.read") && Capabilities.Is("kiln.build");
+        bool Active() => current() && Environment.TickCount64 < until && ProtectionAvailable() && Capabilities.Is("build.read") && Capabilities.Is("kiln.build");
         var x = request.Position.X;
         var z = request.Position.Z;
         Context.Log.Info($"Resolve id={nonce:N}, method={travel.Method}, click=({x},{z}), marker={travel.Marker}, mode={mode}, remaining={request.TimeLeft.TotalMilliseconds:F0}ms.");
@@ -354,45 +386,27 @@ public sealed class EmbervaleTeleportMod : Mod
                 _ => $"Landing refused ({landing.Reason})."
             });
         }
-        if (!Active() || !Teleport.Available) return MapActionResult.Refuse("Landing request expired or unavailable.");
-        var outcome = await MoveAndObserve(request, TeleportMovement.Destination(surface), nonce, current, uncertain);
+        if (!Active() || !ProtectionAvailable()) return MapActionResult.Refuse("Landing request expired or unavailable.");
+        var outcome = await ProtectedMove(request, TeleportMovement.Destination(surface), nonce, current, uncertain);
         return outcome.Ok && source == "nearby-terrain"
             ? MapActionResult.Done($"Landed on nearby terrain ({displacement:F1} m away).") : outcome;
     }
 
-    private async Task<MapActionResult> MoveAndObserve(MapActionRequest request, TerrainPoint destination, Guid nonce, Func<bool> current, Action<bool> uncertain)
+    private async Task<MapActionResult> ProtectedMove(MapActionRequest request, TerrainPoint destination, Guid nonce, Func<bool> current, Action<bool> uncertain)
     {
         var entity = request.Player;
         TerrainPoint? Read() => World.TryGetPosition(entity, out var p) ? new(p.X, p.Y, p.Z) : null;
         if (!current() || Read() is not { IsFinite: true } start)
             return MapActionResult.Refuse("The requesting player is no longer available.");
         Context.Log.Info($"Move id={nonce:N}, from={start}, verified landing={destination}.");
+        if (!ProtectedTeleport.Available) return MapActionResult.Refuse("Protected teleport is unavailable on this host.");
+        var trip = ProtectedTeleport.To(entity, Position(destination));
         uncertain(true);
-        var move = await Teleport.To(entity, Position(destination), new TeleportOptions { Checkpoint = true, FindGround = true });
-        uncertain(move.Flags.HasFlag(TeleportFlags.TimedOut));
-        if (!current()) return MapActionResult.Fail("Session or authorization changed during movement.");
-        var arrival = new NativeArrival(move.Moved, move.Flags.HasFlag(TeleportFlags.TimedOut),
-            move.Flags != TeleportFlags.None, move.Entity == entity, new(move.Position.X, move.Position.Y, move.Position.Z));
-        var immediate = TeleportMovement.Verify(destination, arrival, Read());
-        Context.Log.Info($"Move id={nonce:N}, native={move}, immediate={immediate}.");
-        if (!move.Moved) return MapActionResult.Fail($"Teleport refused: {move.Reason}");
-        if (move.Entity != entity) return MapActionResult.Fail("Teleport returned a different player.");
-        if (immediate == MovementResult.Arrived && request.Action == TravelRequest.Action)
-        {
-            var id = nonce.ToString("N");
-            if (request.Hosted) Client.Post(() => _gesture?.MovementAccepted(id));
-            else
-            {
-                try { Context.Log.Info($"Movement notice id={id}, sent={_notices?.SendTo(entity, new MovementNotice(id))}."); }
-                catch (InvalidOperationException error) { Context.Log.Warn($"Movement notice id={id} unavailable: {error.Message}"); }
-            }
-        }
-        var began = Environment.TickCount64;
-        var result = await TeleportMovement.Observe(start, destination, current, Read, () => Environment.TickCount64 - began,
-            async () => await Context.Scheduler.NextTick(),
-            (due, age, point) => Context.Log.Info($"Arrival id={nonce:N}, due={due}ms, elapsed={age}ms, server={point}."));
-        return immediate == MovementResult.Arrived && result == SustainedArrival.Confirmed ? MapActionResult.Done("Arrival confirmed.")
-            : MapActionResult.Fail($"Landing unverified ({immediate}, {move.Flags}, {result}).");
+        var move = await trip.Completion;
+        uncertain(false);
+        Context.Log.Info($"Protected trip id={nonce:N}, trip={trip.Id}, outcome={move.Outcome}, reason={move.Reason}, target={move.Target}, final={move.Position}, clientConfirmed={move.ClientConfirmed}, elapsed={move.Elapsed}.");
+        if (!current()) return MapActionResult.Fail("Session or authorization changed during the protected trip.");
+        return TeleportMovement.Result(move, entity, destination, Read());
     }
 
     private static TerrainRayReply Cast(TerrainRay ray)

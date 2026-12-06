@@ -5,6 +5,10 @@ using System.Numerics;
 namespace Kiln;
 
 internal record struct MapScreen(int Generation) { public bool IsNone => Generation == 0; }
+internal record struct EntityId(uint Value);
+internal enum ProtectedTeleportOutcome { Landed, Recovered, Refused, NotMoved, TimedOut, Died, PlayerLeft, Interrupted, Canceled, WorldStopped }
+internal record ProtectedTeleportResult(ProtectedTeleportOutcome Outcome, EntityId Player, WorldPosition Position,
+    WorldPosition Target, string Reason, TimeSpan Elapsed, bool ClientConfirmed);
 internal record struct WorldPosition(double X, double Y, double Z);
 internal enum MapButton { Left }
 [Flags] internal enum KeyMods { None = 0, Shift=1, Ctrl=2, Alt=4, PadLB = 8, PadRB = 16, PadLT = 32, PadRT = 64 }
@@ -76,7 +80,12 @@ internal static class Map
 {
     public static bool Available => true;
     public static bool GameMarkersAvailable => true;
-    public static Task<bool> Close(MapScreen screen) => Task.FromResult(true);
+    public static int CloseCalls;
+    public static Task<bool> Close(MapScreen screen)
+    {
+        CloseCalls++;
+        return Task.FromResult(true);
+    }
     public static event Action<MapClick>? Clicked;
     public static void Click(MapClick click) => Clicked?.Invoke(click);
     public static bool IsOpen = true;
@@ -209,15 +218,20 @@ internal static class Network { public static bool ServerHasKiln => true; }
 internal record MapActionResult(bool Ok, string? Reason, string? Message)
 {
     public int Status => 0;
+    public static MapActionResult Done(string message) => new(true,null,message);
+    public static MapActionResult Refuse(string reason) => new(false,reason,null);
     public static MapActionResult Fail(string reason) => new(false,reason,null);
 }
 internal static class MapActions
 {
     public static int Calls;
+    public static string LastId = "";
+    public static MapActionResult Reply = MapActionResult.Done("arrived");
     public static Task<MapActionResult> Run(string id,MapClick target,string argument)
     {
         Calls++;
-        return Task.FromResult(new MapActionResult(true,null,"arrived"));
+        LastId = EmbervaleTeleport.TravelRequest.Parse(id, argument)!.Id.ToString("N");
+        return Task.FromResult(Reply);
     }
 }
 internal class ModConfig<T> where T:new()

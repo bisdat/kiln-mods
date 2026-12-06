@@ -30,6 +30,8 @@ internal sealed class ClientGesture : IDisposable
     private uint _firstClickSession;
     private uint _unsupportedToastSession;
     private uint _pendingSession;
+    private string? _pendingId;
+    private long _noticeDeadline;
     private ClientPositionTrace? _trace;
     private long _nextMapObservation;
     private (uint Session, bool ScreenMap, bool Open, bool View, bool Clip, bool Clicks, bool Actions, bool Menu)? _lastMap;
@@ -331,6 +333,8 @@ internal sealed class ClientGesture : IDisposable
             if (_disposed) return;
             var session = Client.ClientWorldSession;
             var now = _clock();
+            if (_noticeDeadline != 0 && now >= _noticeDeadline && _pendingId is { } missing)
+                TripFinished(missing, false, "Timed out waiting for the protected trip result. Check your position before retrying.");
             if (_trace is { } trace && !trace.Observe(session, now)) { trace.Dispose(); _trace = null; }
             if (_deferredClose is { } close)
             {
@@ -398,6 +402,8 @@ internal sealed class ClientGesture : IDisposable
             return;
         }
         _pendingSession = session;
+        _pendingId = requestId;
+        _noticeDeadline = 0;
         _trace?.Dispose();
         _trace = ClientPositionTrace.Start(_log, session, requestId);
         _log.Info($"Map selection id={requestId}, pixel={target.Pixel}, rect={target.View.WorldRect}, dimensions={target.View.WorldWidth}x{target.View.WorldDepth}, world={target.Position}, metresPerPixel={target.View.MetresPerPixel}, zoom={target.View.Zoom}.");
@@ -437,26 +443,34 @@ internal sealed class ClientGesture : IDisposable
         {
             lock (_gate)
             {
-                if (result.Ok) MovementAccepted(requestId);
-                else if (_close.Take(requestId, session).HasValue)
-                    _log.Info($"Map close id={requestId}, skipped after failed request.");
-                _trace?.ReplyReceived(requestId, _clock());
-                if (_pendingSession == session) _pendingSession = 0;
+                if (session != Client.ClientWorldSession || requestId != _pendingId) return;
                 _log.Info($"MapActions.Run reply id={requestId}, status={result.Status}. {result.Reason ?? result.Message}");
-                if (_disposed || !Client.InGame || Client.ClientWorldSession != session || !Ui.Available)
+                if (result.Reason == "no answer from the server")
+                {
+                    // Kiln's map transport expired. The host still owns the trip and its recovery.
+                    _noticeDeadline = _clock() + 90_000;
+                    if (!_disposed && Client.InGame && Ui.Available)
+                        Hud.Toast("Embervale Teleport: map reply timed out. Waiting for the protected trip result.", ToastKind.Warning);
                     return;
-                var message = result.Ok ? result.Message ?? "The server did not provide details." :
-                    TravelRequest.RefusalMessage(result.Reason);
-                Hud.Toast($"Embervale Teleport: {message}", result.Ok ? ToastKind.Success : ToastKind.Warning);
+                }
+                TripFinished(requestId, result.Ok, result.Message ?? TravelRequest.RefusalMessage(result.Reason));
             }
         });
     }
 
-    internal void MovementAccepted(string id)
+    internal void TripFinished(string id, bool arrived, string message)
     {
         lock (_gate)
         {
-            if (_disposed || !Client.InGame || _close.Take(id, Client.ClientWorldSession) is not { } screen) return;
+            if (_disposed || !Client.InGame || id != _pendingId || _pendingSession != Client.ClientWorldSession) return;
+            var captured = _close.Take(id, _pendingSession);
+            _trace?.ReplyReceived(id, _clock());
+            _pendingSession = 0;
+            _pendingId = null;
+            _noticeDeadline = 0;
+            _log.Info($"Protected trip reply id={id}, arrived={arrived}. {message}");
+            if (Ui.Available) Hud.Toast($"Embervale Teleport: {message}", arrived ? ToastKind.Success : ToastKind.Warning);
+            if (!arrived || captured is not { } screen) return;
             if (_padClose is { } held && held.Id == id && (PadInput.Read(held.Pad).Buttons & held.Buttons) != 0)
                 _deferredClose = (id, screen, held.Pad, held.Buttons, _clock() + 5000);
             else _ = Close(id, screen);

@@ -6,7 +6,7 @@ public enum MouseHoldModifier { Shift, Ctrl, Alt }
 
 public sealed class EmbervaleTeleportConfig
 {
-    [Comment("Close the initiating map after the host confirms native movement.")]
+    [Comment("Close the initiating map after the host confirms the protected landing.")]
     public bool CloseMapOnTeleport { get; set; } = true;
 
     [Comment("Try the captured native game marker height when the server can validate it.")]
