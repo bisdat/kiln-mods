@@ -80,7 +80,21 @@ public sealed partial class WarehouseMod
             }
             Log.Info($"SCW native-submit run={run} survivor={m.Survivor:x8} entity={m.Entity}");
             phase = Phase.Opening;
-            opening = new(token => Ui.OpenEntityScreen(new EntityId(m.Entity), EntityScreenKind.NpcCrafting, token));
+            var entity = new EntityId(m.Entity);
+            if (!Ui.EntityScreenNavAvailable)
+            {
+                Fail("Warehouse navigation is unavailable.", Ui.EntityScreenNavUnavailableReason);
+                return;
+            }
+            if (navigation is { IsOpen: true } owner)
+                opening = new(token => owner.SwitchTo(entity, EntityScreenKind.NpcCrafting, token));
+            else if (active == null)
+            {
+                var entries = choices.Select(c => new EntityScreenNavEntry(c.Name)).ToArray();
+                firstOpen = new(token => Ui.OpenEntityScreenSession(entity, EntityScreenKind.NpcCrafting,
+                    entries, choices.IndexOf(target), token));
+            }
+            else ResetClient("native-session-ended");
         }
         catch (Exception ex) { Fail("Survivor crafting is unavailable.", ex.Message); }
     }

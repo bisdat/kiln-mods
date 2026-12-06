@@ -3,6 +3,8 @@ using Kiln.TestKit;
 using Bisdat.SurvivorWarehouse;
 using Kiln;
 
+if (args.Length > 0) PackageChecks.VerifyNavigation(args.Single());
+
 void Expect<T>(string name, T expected, T actual)
 {
     if (!EqualityComparer<T>.Default.Equals(expected, actual))
@@ -190,14 +192,18 @@ foreach (var (label, rescued, assigned, workshop, assistant, template, eligible)
 foreach (var side in new[] { HarnessSide.HostingClient, HarnessSide.JoinedClient })
 {
     using var kit = new KilnHarness(new KilnHarnessOptions { Side = side });
-    WarehouseMod.CheckPadConsumption(kit);
     var warehouse = kit.Load<WarehouseMod>(new ModManifest("survivor-warehouse"));
     var mod = kit.Load<ProbeTestMod>(new ModManifest("scw-context-test"));
     kit.Step();
     Expect($"{side} Warehouse loads with real mod registrations", true, warehouse.Instance != null);
-    kit.OnMainThread(() => warehouse.Instance!.GetType().GetMethod("CheckNativeCompletion")!.Invoke(warehouse.Instance, null));
-    kit.OnMainThread(() => warehouse.Instance!.GetType().GetMethod("CheckSecondaryTransitions")!.Invoke(warehouse.Instance, null));
-    Console.WriteLine($"PASS {side} synthetic native completion, preference round trip, wrong target and NoCraftingMenu");
+    kit.OnMainThread(() => warehouse.Instance!.GetType().GetMethod("CheckPreference")!.Invoke(warehouse.Instance, null));
+    foreach (var expected in new[] {
+        "operation=OpenEntityScreenSession survivor=0000000c entity=101 refusal=NotOffered messageState=present reason=  Hunter: no offer;  two spaces.",
+        "operation=SwitchTo survivor=0000000c entity=101 refusal=Replaced messageState=empty reason=Replaced",
+        "operation=OpenEntityScreenSession survivor=0000000c entity=101 refusal=None messageState=empty reason=<missing>"
+    })
+        Expect($"{side} diagnostic {expected}", true, kit.HasLog(expected, "survivor-warehouse"));
+    Console.WriteLine($"PASS {side} preference on success, refusal, close and superseded completion");
     if (side == HarnessSide.HostingClient)
     {
         bool refused = false;
