@@ -23,14 +23,17 @@ on:
 permissions:
   contents: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   package:
     runs-on: ubuntu-24.04
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - name: Build with verified SDK and run managed regression suite
@@ -40,7 +43,7 @@ jobs:
           cp SurvivorWarehouse/review/* bin/Release/
           (cd bin/Release && sha256sum survivor-warehouse-[0-9]*.zip > SHA256SUMS && ./verify.sh)
           SCW_REVIEW_KIT="$PWD/bin/Release" python3 -m unittest discover -s tests/survivor-warehouse -v
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: survivor-warehouse
           path: |

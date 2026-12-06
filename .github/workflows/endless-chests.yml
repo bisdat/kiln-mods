@@ -26,6 +26,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 jobs:
   package:
     name: Build Endless Chests
@@ -33,10 +36,10 @@ jobs:
     env:
       KILN_RELEASE_TAG: v0.2.0-dev.32.9
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -87,7 +90,7 @@ jobs:
           cmp EndlessChests/defaults/catalogue.json bin/Release/endless-chests.catalogue.json
 
       - name: Upload installable mod and INI catalogue
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: endless-chests-kiln-package
           path: |
