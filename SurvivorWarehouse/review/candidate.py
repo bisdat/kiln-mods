@@ -15,10 +15,10 @@ ARCHIVE = f"{MOD}-{VERSION}.zip"
 MEMBERS = {"kiln.mod.json", "SurvivorWarehouse.dll", "SurvivorWarehouse.pdb", "LICENSE"}
 
 
-def read_candidate(folder):
-    archive = folder / ARCHIVE
+def read_candidate(folder, version=VERSION):
+    archive = folder / f"{MOD}-{version}.zip"
     expected, filename = (folder / "SHA256SUMS").read_text().strip().split()
-    if filename != ARCHIVE or hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+    if filename != archive.name or hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
         raise ValueError("candidate ZIP checksum mismatch")
     def read_files(z, prefix):
         names = z.namelist()
@@ -27,14 +27,14 @@ def read_candidate(folder):
         return {m: z.read(prefix + m) for m in MEMBERS}
 
     with zipfile.ZipFile(archive) as z:
-        inner = f"{MOD}-{VERSION}.kiln"
+        inner = f"{MOD}-{version}.kiln"
         if z.namelist() == [inner]:
             with zipfile.ZipFile(BytesIO(z.read(inner))) as payload:
                 files = read_files(payload, "")
         else:
             files = read_files(z, MOD + "/")
     manifest = json.loads(files["kiln.mod.json"])
-    for key, value in {"id": MOD, "version": VERSION, "apiVersion": "0.2.46",
+    for key, value in {"id": MOD, "version": version, "apiVersion": "0.2.46",
                        "dependencies": {"kiln": ">=0.2.0-dev.32.20"},
                        "entryAssembly": "SurvivorWarehouse.dll", "side": "both", "clients": "mod"}.items():
         if manifest.get(key) != value:

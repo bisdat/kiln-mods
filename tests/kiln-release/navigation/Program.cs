@@ -1,0 +1,1 @@
+PackageChecks.VerifyNavigation(args.Single());
