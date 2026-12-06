@@ -4,9 +4,6 @@ name: Publish accepted Survival QoL v0.2.3
 # refs directly. GITHUB_TOKEN-created tags do not trigger tag push workflows,
 # so this job also publishes the tested installable package.
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/publish-survival-qol-v0.2.3.yml]
   workflow_dispatch:
 
 permissions:

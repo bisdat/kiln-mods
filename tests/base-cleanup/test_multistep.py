@@ -152,10 +152,12 @@ class MultiStepSafety(unittest.TestCase):
         self.assertIn("Build.WriteIfUnchanged(chunk.Box, desired, expected, options, mask)",CODE)
         self.assertIn('journal.Phase = "partial"',CODE)
 
-    def test_no_release_on_pr(self):
+    def test_pr_and_main_builds_cannot_publish(self):
         self.assertIn("base-cleanup-precommit-backups-0.3.6-test",FLOW)
-        self.assertIn("github.event_name == 'push'",FLOW)
-        self.assertIn("github.ref == 'refs/heads/main'",FLOW)
+        self.assertIn("  push:\n    branches: [main]",FLOW)
+        self.assertNotIn("contents: write",FLOW)
+        self.assertNotIn("gh release",FLOW)
+        self.assertNotIn("git push",FLOW)
         self.assertIn("  pull_request:",FLOW)
 
 if __name__=="__main__":
