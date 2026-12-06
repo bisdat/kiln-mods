@@ -219,17 +219,25 @@ await CheckAfterAwait(() => available = false, PreflightResult.Unavailable, "cap
 var ground = new TerrainPoint(123, 42, 456);
 var destination = TeleportMovement.Destination(ground);
 Equal(new TerrainPoint(123, 42.5, 456), destination, "arrival offset preserves the verified column");
-var arrived = new NativeArrival(true, false, false, true, destination);
-Equal(MovementResult.Arrived, TeleportMovement.Verify(destination, arrived, ground), "native and live arrival verified after the character settles");
-Equal(MovementResult.NativeFailed, TeleportMovement.Verify(destination, arrived with { Moved = false }, destination), "native rejection never reports success");
-Equal(MovementResult.NativeTimedOut, TeleportMovement.Verify(destination, arrived with { Moved = false, TimedOut = true }, null), "native timeout is explicit");
-Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived with { SameEntity = false }, destination), "wrong result entity");
-Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived with { Unexpected = true }, destination), "native off-target or raw-target flag");
-Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination,
-    arrived with { Position = destination with { X = 125 } }, destination), "native position outside tolerance");
-Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived, null), "world or player lost or position unavailable");
-Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived, destination with { Y = 40 }), "live player outside tolerance");
-Equal(MovementResult.ArrivalUnverified, TeleportMovement.Verify(destination, arrived, destination with { Z = double.NaN }), "invalid live position");
+var playerId = new EntityId(17);
+var requested = new WorldPosition(destination.X, destination.Y, destination.Z);
+var arrived = new ProtectedTeleportResult(ProtectedTeleportOutcome.Landed, playerId, requested, requested, "", TimeSpan.FromSeconds(3), true);
+MapActionResult Verify(ProtectedTeleportResult trip) => TeleportMovement.Result(trip, playerId, destination, ground);
+Equal(true, Verify(arrived).Ok, "protected landing at the validated target");
+foreach (var (outcome, wording) in new[] {
+    (ProtectedTeleportOutcome.Refused, "refused"), (ProtectedTeleportOutcome.TimedOut, "timed out"),
+    (ProtectedTeleportOutcome.Recovered, "Recovered to the starting area"), (ProtectedTeleportOutcome.Interrupted, "Interrupted") })
+{
+    var result = Verify(arrived with { Outcome = outcome, Reason = "fixture reason" });
+    Equal(false, result.Ok, $"{outcome} leaves map open");
+    Equal(true, result.Reason!.Contains(wording) && result.Reason.Contains("fixture reason"), $"{outcome} explains the result");
+}
+Equal(false, Verify(arrived with { Player = default }).Ok, "wrong player");
+Equal(false, Verify(arrived with { ClientConfirmed = false }).Ok, "no client ground confirmation");
+Equal(false, Verify(arrived with { Target = default }).Ok, "different requested landing");
+Equal(false, Verify(arrived with { Position = default }).Ok, "different final landing");
+Equal(false, TeleportMovement.Result(arrived, playerId, destination, null).Ok, "missing live transform");
+Equal(false, TeleportMovement.Result(arrived, playerId, destination, ground with { X = double.NaN }).Ok, "invalid live transform");
 
 var candidate = new TerrainPoint(7937.35, 735, 1497.08);
 Equal(true, Preflight.ConfirmsSurface(candidate, candidate, 2), "repeated elevation allowed when a separate ray confirms it");
@@ -238,48 +246,6 @@ Equal(false, Preflight.ConfirmsSurface(candidate, candidate, 0), "reject zero-di
 Equal(false, Preflight.ConfirmsSurface(candidate, candidate with { Y = 734 }, 3), "reject a different nearby surface");
 Equal(false, Preflight.ConfirmsSurface(candidate, candidate, double.NaN), "reject invalid ray distance");
 Equal(false, Preflight.ConfirmsSurface(candidate, candidate with { Z = candidate.Z + 0.2 }, 2), "reject hit in a different column");
-
-var start = new TerrainPoint(8019.884277, 764.500122, 1557.482910);
-var emergencyReturn = new TerrainPoint(8019.75, 765.25, 1560);
-var rollbackTarget = TeleportMovement.Destination(candidate);
-async Task<(SustainedArrival Result, List<int> Samples, int Reads)> Observe(
-    Func<long, TerrainPoint?> position, long? changeSessionAt = null, bool hitch = false,
-    TerrainPoint? initial = null)
-{
-    var now = 0L;
-    var reads = 0;
-    var samples = new List<int>();
-    var result = await TeleportMovement.Observe(initial ?? start, rollbackTarget,
-        () => changeSessionAt is null || now < changeSessionAt.Value,
-        () => { reads++; return position(now); },
-        () => now,
-        () => { now += hitch && now == 0 ? 900 : 25; return Task.CompletedTask; },
-        (due, _, _) => samples.Add(due));
-    return (result, samples, reads);
-}
-
-var sustained = await Observe(_ => rollbackTarget);
-Equal(SustainedArrival.Confirmed, sustained.Result, "all five post-native observations confirm arrival");
-Equal("100,500,1000,2000,3000", string.Join(",", sustained.Samples), "exact post-native observation deadlines");
-Equal(5, sustained.Reads, "five bounded position reads");
-Equal(SustainedArrival.RolledBack, (await Observe(t => t >= 1983 ? emergencyReturn : rollbackTarget)).Result,
-    "engine recovery near the preflight start at about two seconds");
-Equal(SustainedArrival.RolledBack, (await Observe(t => t >= 2734 ? emergencyReturn : rollbackTarget)).Result,
-    "engine recovery at 2.7 seconds still prevents success");
-Equal(SustainedArrival.RolledBack, (await Observe(t => t is >= 500 and < 1000 ? emergencyReturn : rollbackTarget)).Result,
-    "a sampled return still prevents success if the final position recovers");
-Equal(SustainedArrival.Drifted, (await Observe(_ => rollbackTarget with { X = rollbackTarget.X + 2 })).Result,
-    "movement away from the destination without evidence of a return");
-Equal(SustainedArrival.Drifted, (await Observe(_ => rollbackTarget with { X = rollbackTarget.X + 4 },
-    initial: rollbackTarget with { X = rollbackTarget.X + 4 })).Result, "nearby starting and arrival regions are ambiguous");
-Equal(SustainedArrival.Unverified, (await Observe(t => t == 500 ? null : rollbackTarget)).Result,
-    "missing intermediate observation prevents success");
-var stalled = await Observe(_ => rollbackTarget, hitch: true);
-Equal(SustainedArrival.Unverified, stalled.Result, "a slow tick cannot backfill missed observations");
-Equal(3, stalled.Reads, "missed deadlines do not read the same position twice");
-var changedWorld = await Observe(_ => rollbackTarget, changeSessionAt: 750);
-Equal(SustainedArrival.SessionChanged, changedWorld.Result, "session changes end verification");
-Equal(2, changedWorld.Reads, "no position reads after the session changes");
 
 TerrainRayReply Miss() => new(true, null);
 TerrainRayReply Refusal(string reason) => new(false, reason);
@@ -558,7 +524,7 @@ Equal(message.Id, TravelRequest.Parse("teleport-landing-v15", legacyId)!.Id, "0.
 Equal<TravelRequest?>(null, TravelRequest.Parse(TravelRequest.Action, legacyId), "current action requires structured arguments");
 Equal<TravelRequest?>(null, TravelRequest.Parse("teleport-landing-v15", System.Text.Json.JsonSerializer.Serialize(message)),
     "legacy action never interprets JSON");
-Equal("This action requires Embervale Teleport 0.1.7 on the server.",
+Equal("This action requires Embervale Teleport 0.1.9 on the server.",
     TravelRequest.RefusalMessage($"this server has no map action embervale-teleport:{TravelRequest.Action} (is the mod installed on it?)"),
     "0.1.6 server has no current action");
 Equal("only an admin may do this", TravelRequest.RefusalMessage("only an admin may do this"), "preserve host denials");
@@ -774,6 +740,27 @@ using (var gestures = new ClientGesture(new Logger(), liveConfig, () => inputClo
     Client.Advance();
     for(int i=0;i<10;i++) StepFrame(PadButtons.RS);
     Equal(2,MapActions.Calls,"stalled polls cancel without movement");
+    foreach (var outcome in new[] { ProtectedTeleportOutcome.Refused, ProtectedTeleportOutcome.TimedOut,
+        ProtectedTeleportOutcome.Recovered, ProtectedTeleportOutcome.Landed })
+    {
+        // The native map action expires while the protected trip is still running.
+        MapActions.Reply = MapActionResult.Fail("no answer from the server");
+        var closes = Map.CloseCalls;
+        var calls = MapActions.Calls;
+        ClickWith(KeyMods.Alt);
+        for (int i = 0; i < 11; i++) StepFrame(0);
+        var pendingId = MapActions.LastId;
+        Equal(calls + 1, MapActions.Calls, "protected request submitted");
+        ClickWith(KeyMods.Alt);
+        for (int i = 0; i < 11; i++) StepFrame(0);
+        Equal(calls + 1, MapActions.Calls, "retry blocked while awaiting late outcome");
+        Equal(closes, Map.CloseCalls, "map stays open before final outcome");
+        var result = Verify(arrived with { Outcome = outcome });
+        gestures.TripFinished(pendingId, result.Ok, result.Message ?? result.Reason!);
+        gestures.TripFinished(pendingId, true, "duplicate");
+        Equal(closes + (outcome == ProtectedTeleportOutcome.Landed ? 1 : 0), Map.CloseCalls, $"map close policy for {outcome}");
+    }
+    MapActions.Reply = MapActionResult.Done("arrived");
     var listener = KeyInput.Handler;
     foreach (var selection in new[] { "Pad:LT", "Pad:RT", "Pad:LB+LS", "Pad:LS" })
     {
