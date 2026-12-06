@@ -23,7 +23,7 @@ internal sealed record TravelRequest(Guid Id, string Method, MarkerHint? Marker)
 
     internal static string RefusalMessage(string? reason) =>
         reason == $"this server has no map action embervale-teleport:{Action} (is the mod installed on it?)"
-            ? "This action requires Embervale Teleport 0.1.8-protected.1 on the server."
+            ? "This action requires Embervale Teleport 0.1.9 on the server."
             : reason ?? "The request was refused.";
 
     internal static TravelRequest? Parse(string action, string? argument)

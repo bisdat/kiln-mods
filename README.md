@@ -64,7 +64,7 @@ An independent mod using Kiln API 0.2.6 to auto-fill FactoryStations from **thei
 
 Requires **Kiln 0.2.0-dev.29.15+** on the hosting server and on the client viewing offered gems. The mod itself is installed server-side only. Tests on the precursor v0.3.0 integration passed for native selection, socket/unsocket, exact chest-funded upgrading, insufficient-funds refusal, recycling and withdrawal; the production v1.0.0 removes the test commands. The abandoned temporary gem-lending design remains retired, and historical findings remain in [Gem Forge research](docs/research/GEMFORGE-DIRECT-INTEGRATION.md).
 
-## Embervale Teleport — v0.1.8-protected.2
+## Embervale Teleport — v0.1.9
 
 Hold Shift + left mouse on the map, or pan the controller teleport square over a destination and hold the right stick button for one second. The host validates
 the landing, checks administrator permission and observes arrival. Clients can prefer

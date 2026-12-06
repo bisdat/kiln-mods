@@ -524,7 +524,7 @@ Equal(message.Id, TravelRequest.Parse("teleport-landing-v15", legacyId)!.Id, "0.
 Equal<TravelRequest?>(null, TravelRequest.Parse(TravelRequest.Action, legacyId), "current action requires structured arguments");
 Equal<TravelRequest?>(null, TravelRequest.Parse("teleport-landing-v15", System.Text.Json.JsonSerializer.Serialize(message)),
     "legacy action never interprets JSON");
-Equal("This action requires Embervale Teleport 0.1.8-protected.1 on the server.",
+Equal("This action requires Embervale Teleport 0.1.9 on the server.",
     TravelRequest.RefusalMessage($"this server has no map action embervale-teleport:{TravelRequest.Action} (is the mod installed on it?)"),
     "0.1.6 server has no current action");
 Equal("only an admin may do this", TravelRequest.RefusalMessage("only an admin may do this"), "preserve host denials");
