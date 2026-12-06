@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 MOD = "survivor-warehouse"
-VERSION = "0.1.1-rc.2"
+VERSION = "0.1.1"
 ARCHIVE = f"{MOD}-{VERSION}.zip"
 MEMBERS = {"kiln.mod.json", "SurvivorWarehouse.dll", "SurvivorWarehouse.pdb", "LICENSE"}
 

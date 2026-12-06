@@ -1,4 +1,4 @@
-# Survivor Crafting Warehouse · 0.1.1-rc.2
+# Survivor Crafting Warehouse · 0.1.1
 
 Install the same Warehouse package on the host and participating clients. This review candidate requires Kiln 0.2.0-dev.32.20 or later and mod API 0.2.46. It builds with the official dev.32.23 SDK.
 
