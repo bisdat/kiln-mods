@@ -180,8 +180,7 @@ command; simply deleting the mod ZIP is not a data purge.
 
 ## Test v0.3.6 on a COPIED world
 
-1. Install the Actions test package `base-cleanup-0.3.6.zip`
-   extracted from artifact `base-cleanup-precommit-backups-0.3.6-test`.
+1. Install `base-cleanup-0.3.6.zip` from the [Base Cleanup v0.3.6 release](https://github.com/bisdat/kiln-mods/releases/tag/base-cleanup-v0.3.6).
 2. Survey a test Flame Altar. Untick Mud, Mycelium and Decay;
    confirm **rubble-only** Prepare/REMOVE edits only rubble.
 3. UNDO and verify complete restoration and zero conflicts.
