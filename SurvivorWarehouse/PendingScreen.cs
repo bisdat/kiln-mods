@@ -15,6 +15,14 @@ internal sealed class PendingScreen<T> : IDisposable
     public bool Completed => task.IsCompleted;
     public T Result() => task.GetAwaiter().GetResult();
 
+    // Cancellation can race a successful initial open. Release its handle even if this run retired first.
+    public void Retire(Action<T> release)
+    {
+        _ = task.ContinueWith(t => release(t.Result), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        Dispose();
+    }
+
     public void Dispose()
     {
         try

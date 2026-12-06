@@ -40,10 +40,9 @@ public sealed partial class WarehouseMod : Mod
         handles.Add(Events.On<EntityDeathEvent>(e => LeaveWarehouse(e.Victim, "death")));
         if (Client.Available && Client.IsClient && Ui.Available)
         {
-            input = ListenForWarehouse(OnInput);
-            handles.Add(input);
+            handles.Add(KeyInput.Listen(OnInput, KeyListenFlags.Own | KeyListenFlags.Pad));
             Ui.Screens.UiTick += ObserveUi;
-            Ui.Frame += DrawHeader;
+            Ui.Frame += SampleHandoff;
             handles.Add(KeyBindings.Register("survivor-warehouse.open", "NumpadSubtract", ShowMenu,
                 "Open Survivor Crafting Warehouse", "Survivor Crafting Warehouse"));
             padOpen = KeyBindings.Register("survivor-warehouse.open-pad", "None", null,
@@ -173,7 +172,8 @@ public sealed partial class WarehouseMod : Mod
             var npc = Survivors.Find(trial.Npc.Id);
             var row = Knowledge.Npcs.FirstOrDefault(n => n.NpcId == trial.Npc.Id.Value);
             var identity = npc == null ? "missing-roster" : Identify(trial, npc.Entity);
-            var reason = Bases.Of(player) == null ? "outside-player-base"
+            var reason = !Commands.IsAdmin(CommandSource.ForPlayer(player)) ? "permission-revoked"
+                : Bases.Of(player) == null ? "outside-player-base"
                 : npc == null || !npc.Unlocked ? "missing-or-locked"
                 : npc.Entity.IsNone ? "no-server-entity"
                 : npc.BaseId == null ? "unresolved-home-base"
@@ -222,6 +222,7 @@ public sealed partial class WarehouseMod : Mod
 
     private void SampleCoverage(in TickInfo tick)
     {
+        if (sessions.Count != 0 || trials.Count != 0) CheckServerWorld();
         serverStep = tick.Step;
         if (trials.Count == 0) return;
         var readiness = ReadObservers();
@@ -348,9 +349,10 @@ public sealed partial class WarehouseMod : Mod
             ResetClient("unload", notifyServer: false);
         }
         Ui.Screens.UiTick -= ObserveUi;
-        Ui.Frame -= DrawHeader;
+        Ui.Frame -= SampleHandoff;
         Context.Tick.Pre -= SampleCoverage;
         foreach (var handle in handles.AsEnumerable().Reverse()) handle.Dispose();
+        sessions.Clear();
         foreach (var player in trials.Keys.ToArray()) InterruptTrial(player, "unload");
     }
 }

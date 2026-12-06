@@ -1,6 +1,7 @@
 """Manage the Warehouse package in an explicitly selected loose-mod directory."""
 import fcntl
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import tempfile
 import zipfile
 
 MOD = "survivor-warehouse"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 ARCHIVE = f"{MOD}-{VERSION}.zip"
 MEMBERS = {"kiln.mod.json", "SurvivorWarehouse.dll", "SurvivorWarehouse.pdb", "LICENSE"}
 
@@ -19,14 +20,22 @@ def read_candidate(folder):
     expected, filename = (folder / "SHA256SUMS").read_text().strip().split()
     if filename != ARCHIVE or hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
         raise ValueError("candidate ZIP checksum mismatch")
-    with zipfile.ZipFile(archive) as z:
+    def read_files(z, prefix):
         names = z.namelist()
-        if len(names) != len(MEMBERS) or set(names) != {f"{MOD}/{m}" for m in MEMBERS}:
+        if len(names) != len(MEMBERS) or set(names) != {prefix + m for m in MEMBERS}:
             raise ValueError("unexpected ZIP contents")
-        files = {m: z.read(f"{MOD}/{m}") for m in MEMBERS}
+        return {m: z.read(prefix + m) for m in MEMBERS}
+
+    with zipfile.ZipFile(archive) as z:
+        inner = f"{MOD}-{VERSION}.kiln"
+        if z.namelist() == [inner]:
+            with zipfile.ZipFile(BytesIO(z.read(inner))) as payload:
+                files = read_files(payload, "")
+        else:
+            files = read_files(z, MOD + "/")
     manifest = json.loads(files["kiln.mod.json"])
-    for key, value in {"id": MOD, "version": VERSION, "apiVersion": "0.2.39",
-                       "dependencies": {"kiln": ">=0.2.0-dev.32.11"},
+    for key, value in {"id": MOD, "version": VERSION, "apiVersion": "0.2.46",
+                       "dependencies": {"kiln": ">=0.2.0-dev.32.20"},
                        "entryAssembly": "SurvivorWarehouse.dll", "side": "both", "clients": "mod"}.items():
         if manifest.get(key) != value:
             raise ValueError(f"unexpected manifest {key}")

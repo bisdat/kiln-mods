@@ -175,9 +175,13 @@ def build(mod: str) -> None:
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore", *isolation, env=env)
             run("dotnet", "build", str(project), "-c", "Release", "--no-restore",
                 "-t:KilnPack", f"-p:KilnPackageOutputPath={ROOT}/bin/Release/", *isolation, env=env)
+            mod_version = re.search(r"<Version>([^<]+)</Version>", original.decode("utf-8"))
+            if not mod_version:
+                raise ValueError(f"Missing mod version in {project}")
+            package = ROOT / "bin" / "Release" / f"{MOD_IDS[mod]}-{mod_version.group(1)}.zip"
             if mod == "SurvivorWarehouse":
                 print(run("dotnet", "run", "--project", "tests/survivor-warehouse",
-                          "-c", "Release", f"-p:WarehouseTestSdk={version}", env=env))
+                          "-c", "Release", f"-p:WarehouseTestSdk={version}", "--", str(package), env=env))
             if mod == "EndlessChests":
                 api_dir = Path(env["NUGET_PACKAGES"]) / "kiln.api" / version
                 print(run("dotnet", "run", "--project", "tests/endless-chests/CommandTests",
@@ -186,10 +190,6 @@ def build(mod: str) -> None:
             project.write_bytes(original)
 
     source_sha = run("git", "rev-parse", "HEAD")
-    mod_version = re.search(r"<Version>([^<]+)</Version>", original.decode("utf-8"))
-    if not mod_version:
-        raise ValueError(f"Missing mod version in {project}")
-    package = ROOT / "bin" / "Release" / f"{MOD_IDS[mod]}-{mod_version.group(1)}.zip"
     if not package.is_file() or package.stat().st_size <= 0:
         raise ValueError(f"Missing packaged mod ZIP: {package}")
 

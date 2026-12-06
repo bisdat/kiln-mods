@@ -20,10 +20,21 @@ public sealed partial class WarehouseMod
     }
 
     private readonly Dictionary<EntityId, MenuSession> sessions = new();
+    private uint serverSessionWorld;
+
+    private void CheckServerWorld()
+    {
+        var world = Client.ServerWorldSession;
+        if (world == serverSessionWorld) return;
+        sessions.Clear();
+        trials.Clear();
+        serverSessionWorld = world;
+    }
 
     private void HandleMenu(EntityId player, MenuAsk ask)
     {
         Game.AssertTickThread();
+        CheckServerWorld();
         void Reject(string reason)
         {
             Log.Info($"SCW menu-refused action={ask.Action} player={player} token={ask.Token} reason={reason}");

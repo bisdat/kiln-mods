@@ -5,21 +5,18 @@ namespace Bisdat.SurvivorWarehouse;
 
 public sealed partial class WarehouseMod
 {
-    private enum Phase { Idle, Roster, Selecting, Release, Authorizing, Reading, Opening, Active, Secondary }
+    private enum Phase { Idle, Roster, Selecting, Release, Authorizing, Reading, Opening, Active }
     private sealed record Choice(uint Id, string Name, uint Workshop, uint Entity, uint? Generation = null);
     private readonly object clientGate = new();
     private readonly List<Choice> choices = new();
     private volatile bool unloaded;
-    private bool closing;
     private Phase phase;
     private string session = "", run = "";
     private uint menuWorld, sequence, preferred, targetEntity;
     private Choice? target, active;
-    // When resuming, active stays null until a new authorized native open succeeds.
-    private uint returnWorkshop;
-    private uint SourceWorkshop => active?.Workshop ?? returnWorkshop;
-    private HudScreen backFrom;
-    private long backAt;
+    private uint SourceWorkshop => active?.Workshop ?? 0;
+    private EntityScreenSession? navigation;
+    private PendingScreen<EntityScreenSessionResult>? firstOpen;
     private int rosterCount = -1;
     private long started;
     private Presentation presentation = new();
@@ -56,8 +53,8 @@ public sealed partial class WarehouseMod
             var screen = Ui.Screens.Current;
             if (phase != Phase.Idle || unloaded || !Client.HasLocalPlayer || !Client.InGame ||
                 screen.State != GameUiState.Play || screen.Hud != HudScreen.InGame || screen.PopupOpen || Ui.MenuOpen) return;
-            if (!HeaderAvailable)
-            { Hud.Toast("Warehouse controls are unavailable."); return; }
+            if (!Ui.EntityScreenNavAvailable)
+            { Hud.Toast(Ui.EntityScreenNavUnavailableReason); return; }
             session = Guid.NewGuid().ToString("N");
             menuWorld = Client.ClientWorldSession;
             started = Stopwatch.GetTimestamp();
@@ -71,16 +68,21 @@ public sealed partial class WarehouseMod
         var old = session;
         Log.Info($"SCW warehouse-close session={old} run={run} reason={why}");
         phase = Phase.Idle;
-        closing = false;
-        session = run = "";
-        CancelClientReads();
         opening?.Dispose();
         opening = null;
+        firstOpen?.Retire(result => result.Session?.Dispose());
+        firstOpen = null;
+        if (navigation != null)
+        {
+            navigation.SelectionChanged -= OnSelection;
+            navigation.Ended -= OnEnded;
+            navigation.Dispose();
+            navigation = null;
+        }
+        session = run = "";
+        CancelClientReads();
         choices.Clear();
         active = target = null;
-        returnWorkshop = 0;
-        backFrom = HudScreen.Invalid;
-        backAt = 0;
         lastModel = null;
         rosterCount = -1;
         ClearInput();
@@ -101,11 +103,6 @@ public sealed partial class WarehouseMod
     private void Select(Choice choice)
     {
         if (phase != Phase.Roster && phase != Phase.Active || choice.Id == active?.Id) return;
-        if (active != null && choice.Generation == null)
-        {
-            Hud.Toast("That survivor is out of reach.");
-            return;
-        }
         RequestSelection(choice);
     }
 
@@ -127,13 +124,11 @@ public sealed partial class WarehouseMod
         {
             lock (clientGate)
             {
-                if (unloaded || closing || phase == Phase.Idle || menuWorld != world || world != Client.ClientWorldSession) return;
+                if (unloaded || phase == Phase.Idle || menuWorld != world || world != Client.ClientWorldSession) return;
                 if (m.Op == Operation.End && m.Run == session)
                 {
-                    bool suspended = phase == Phase.Secondary;
                     ResetClient(m.Reason, false);
                     if (m.Reason == "survivor-or-base-changed") Hud.Toast("The survivor is no longer within reach.");
-                    else if (suspended) Hud.Toast("The Warehouse session has ended.");
                     return;
                 }
                 if (m.Op == Operation.Error && (m.Run == run || m.Run == session))
@@ -161,44 +156,21 @@ public sealed partial class WarehouseMod
         });
     }
 
-    private static bool IsSecondary(GameScreen screen) => screen.State == GameUiState.Play &&
-        screen.Hud is HudScreen.PlayerCrafting or HudScreen.Backpack or HudScreen.SkillTree or HudScreen.InGameMenu;
-
-    // Only a confirmed native open can suspend. The existing server session still receives
-    // death, teleport and eligibility revocations. Secondary screens own their input.
-    private bool ObserveSecondary(GameScreen screen)
+    private void OnSelection(EntityScreenSession owner)
     {
-        if (active == null) return false;
-        if (IsSecondary(screen))
+        lock (clientGate)
         {
-            if (phase == Phase.Active)
-            {
-                ClearInput();
-                phase = Phase.Secondary;
-                Log.Info($"SCW warehouse-suspend run={run} hud={screen.Hud} survivor={active.Id:x8}");
-                Hud.Toast("Warehouse paused. Use Back to return to the survivor.");
-            }
-            if (backFrom != screen.Hud) backAt = 0;
-            return phase == Phase.Secondary;
+            if (navigation == owner && owner.IsOpen && phase == Phase.Active)
+                Select(choices[owner.Selected]);
         }
-        if (phase != Phase.Secondary) return false;
+    }
 
-        bool fromGameplay = screen.Hud == HudScreen.InGame;
-        if (backAt == 0 || Stopwatch.GetElapsedTime(backAt) > TimeSpan.FromSeconds(2) ||
-            !(fromGameplay || Presentation.MatchesWorkshop(screen, active.Workshop)))
+    private void OnEnded(EntityScreenSession owner)
+    {
+        lock (clientGate)
         {
-            Fail("Warehouse closed when the native screen changed.", $"secondary-exit-{screen.Hud}");
-            return true;
+            if (navigation == owner) ResetClient(owner.EndReason.ToString());
         }
-
-        var survivor = active;
-        active = null;
-        returnWorkshop = fromGameplay ? 0 : survivor.Workshop;
-        backAt = 0;
-        backFrom = HudScreen.Invalid;
-        Log.Info($"SCW warehouse-return hud={screen.Hud} survivor={survivor.Id:x8}");
-        RequestSelection(survivor);
-        return true;
     }
 
     private void ObserveUi(GameScreen screen)
@@ -219,7 +191,7 @@ public sealed partial class WarehouseMod
                 if (activationWorld == Client.ClientWorldSession) ShowMenu();
             }
             if (phase == Phase.Idle) return;
-            if (closing) { ResetClient("back"); return; }
+            if (navigation is { IsOpen: false }) { ResetClient("native-session-ended"); return; }
             if (menuWorld != Client.ClientWorldSession || !Client.HasLocalPlayer || !Client.InGame ||
                 screen.State != GameUiState.Play || Ui.MenuOpen || screen.PopupOpen)
             {
@@ -229,10 +201,8 @@ public sealed partial class WarehouseMod
                 else ResetClient("left-gameplay");
                 return;
             }
-            if (ObserveSecondary(screen)) return;
             bool source = SourceWorkshop == 0 ? screen.Hud == HudScreen.InGame : Presentation.MatchesWorkshop(screen, SourceWorkshop);
-            if (!source && !(phase == Phase.Opening && (screen.Hud == HudScreen.NpcCrafting ||
-                screen.Hud == HudScreen.InGame && opening?.Completed == true)))
+            if (!source && !(phase == Phase.Opening && screen.Hud == HudScreen.NpcCrafting))
             {
                 if (screen.Hud == HudScreen.InGame)
                 {
@@ -244,10 +214,10 @@ public sealed partial class WarehouseMod
             }
             if (phase != Phase.Active && Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(15))
             { Fail("The survivor did not respond.", "timeout"); return; }
-            DispatchNavigation(screen);
             PollClientReads();
             if (phase == Phase.Roster && rosterCount == choices.Count && clientReads.Count == 0)
             {
+                choices.RemoveAll(c => !c.Generation.HasValue);
                 choices.Sort((a, b) =>
                 {
                     int order = Professions.Order(a.Workshop).CompareTo(Professions.Order(b.Workshop));
@@ -280,29 +250,60 @@ public sealed partial class WarehouseMod
 
     private void CompleteOpen(GameScreen screen)
     {
-        if (phase == Phase.Opening && opening is { Completed: true } done)
+        if (phase != Phase.Opening) return;
+        try
         {
-            opening = null;
-            using (done)
+            EntityScreenOpenResult result;
+            string operation;
+            if (firstOpen is { Completed: true } first)
             {
-                try
+                operation = nameof(Ui.OpenEntityScreenSession);
+                firstOpen = null;
+                using (first)
                 {
-                    var r = done.Result();
-                    Log.Info($"SCW native-open run={run} entity={r.Target} opened={r.Opened} refusal={r.Refusal} reason={r.Reason}");
-                    if (!r.Opened || r.Target.Value != targetEntity || r.Screen != EntityScreenKind.NpcCrafting ||
-                        target == null || !Presentation.MatchesWorkshop(screen, target.Workshop))
-                    {
-                        Fail(r.Refusal == EntityScreenRefusal.NoCraftingMenu ? "The survivor’s recipe menu could not open." :
-                            "That survivor is unavailable.", r.Refusal.ToString()); return;
-                    }
-                    returnWorkshop = 0;
-                    active = target;
-                    pageStart = -1;
-                    phase = Phase.Active;
-                    Remember(active.Id);
+                    var initial = first.Result();
+                    navigation = initial.Session;
+                    result = initial.Open;
                 }
-                catch (Exception e) { Fail("The survivor’s menu could not open.", e.Message); }
+                if (navigation != null)
+                {
+                    navigation.SelectionChanged += OnSelection;
+                    navigation.Ended += OnEnded;
+                }
             }
+            else if (opening is { Completed: true } change)
+            {
+                operation = nameof(EntityScreenSession.SwitchTo);
+                opening = null;
+                using (change) result = change.Result();
+            }
+            else return;
+
+            ConfirmOpen(screen, result, operation, navigation is { IsOpen: true } owner ? owner.Selected : null);
         }
+        catch (Exception e) { Fail("The survivor’s menu could not open.", e.Message); }
+    }
+
+    private void ConfirmOpen(GameScreen screen, EntityScreenOpenResult result, string operation, int? selectedIndex)
+    {
+        // An empty native message makes the SDK return the refusal name as its Reason.
+        var reason = result.Reason switch { null => "<missing>", "" => "<empty>", var text => text };
+        var messageState = result.Message switch { null => "missing", "" => "empty", _ => "present" };
+        Log.Info($"SCW native-result session={session} run={run} operation={operation} " +
+            $"survivor={target?.Id.ToString("x8") ?? "<missing>"} entity={targetEntity} " +
+            $"refusal={result.Refusal} messageState={messageState} reason={reason}");
+        if (selectedIndex == null || target == null || !result.Opened ||
+            result.Target.Value != targetEntity || result.Screen != EntityScreenKind.NpcCrafting ||
+            !Presentation.MatchesWorkshop(screen, target.Workshop))
+        {
+            Fail("The survivor’s crafting menu could not open.", result.Refusal.ToString());
+            return;
+        }
+        active = target;
+        phase = Phase.Active;
+        // Only the latest pick may become the preference. Serialize its authorization after this handoff.
+        var selected = choices[selectedIndex.Value];
+        if (active.Id == selected.Id) Remember(active.Id);
+        else RequestSelection(selected);
     }
 }
