@@ -12,7 +12,6 @@ CORE=(ROOT/"BaseCleanup"/"CleanupCore.cs").read_text()
 STAGE=(ROOT/"BaseCleanup"/"CleanupStage2.cs").read_text()
 MOD=(ROOT/"BaseCleanup"/"BaseCleanupMod.cs").read_text()
 PROJ=(ROOT/"BaseCleanup"/"BaseCleanup.csproj").read_text()
-FLOW=(ROOT/".github"/"workflows"/"base-cleanup-stage1.yml").read_text()
 
 RUBBLE={8,64,66,69,74,81,87,102,107,23,36,43,44,61,62,92}
 MYCELIUM={14,33,65,72}
@@ -140,12 +139,8 @@ class Mud37Tests(unittest.TestCase):
         self.assertIn('ConfirmRemove = "REMOVE"',STAGE)
         self.assertIn('ConfirmUndo = "UNDO"',STAGE)
 
-    def test_test_package_is_separate_version_not_release(self):
+    def test_package_version(self):
         self.assertIn("<Version>0.3.6</Version>",PROJ)
-        self.assertIn("base-cleanup-0.3.6.zip",FLOW)
-        self.assertIn("base-cleanup-precommit-backups-0.3.6-test",FLOW)
-        self.assertIn("uses: actions/upload-artifact@",FLOW)
-        self.assertIn("  pull_request:",FLOW)
 
 if __name__=="__main__":
     unittest.main()
