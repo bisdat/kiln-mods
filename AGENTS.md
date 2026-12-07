@@ -52,14 +52,14 @@ Desktop Codex is the preferred implementation interface. Codex CLI remains suppo
 ## Development environment
 
 - Host: Bazzite Linux.
-- Build container: existing Distrobox `kiln-build`.
+- Build container: existing Distrobox `devbox`.
 - Local repository: `~/Projects/kiln-mods`.
 - Temporary files and test packages: `~/Downloads`.
 - Managed build environment: .NET 10 SDK.
 - Versioned Kiln SDK tools: `~/.local/opt/kiln-sdk/`.
 - API documentation: official Kiln references below and the local, offline Kiln MCP server for version-specific checks.
 
-Run all local development builds inside the existing `kiln-build` Distrobox. Use the verified toolchain and the affected mod’s documented procedures. Host OS changes and tool installation, upgrades or replacement require owner authorisation. Do not recreate the container, reinstall dependencies or rebuild upstream Kiln unnecessarily.
+Run all local development builds inside the existing `devbox` Distrobox. Use the verified toolchain and the affected mod’s documented procedures. Host OS changes and tool installation, upgrades or replacement require owner authorisation. Do not recreate the container, reinstall dependencies or rebuild upstream Kiln unnecessarily.
 
 Verify the current SDK and MCP versions when relevant. Historical versions in documentation are worked examples, not permanent pins.
 
@@ -70,7 +70,7 @@ Do not change unrelated mods' SDK pins.
 From the host:
 
 ```bash
-distrobox enter kiln-build
+distrobox enter devbox
 ```
 
 For investigation:
@@ -79,7 +79,7 @@ For investigation:
 codex --sandbox read-only
 ```
 
-For implementation, set `TASK_WORKTREE` to the absolute path of the dedicated task worktree inside `kiln-build`. Enter it and inspect the worktree root, current branch and local changes:
+For implementation, set `TASK_WORKTREE` to the absolute path of the dedicated task worktree inside `devbox`. Enter it and inspect the worktree root, current branch and local changes:
 
 ```bash
 cd -- "${TASK_WORKTREE:?set the task worktree path}" &&
@@ -135,7 +135,7 @@ Use official Kiln SDK packages matching the intended API and verify downloaded p
 
 ### Tooling and restrictions
 
-- Use the existing `kiln-build` Distrobox described under [Development environment](#development-environment).
+- Use the existing `devbox` Distrobox described under [Development environment](#development-environment).
 - Verify that the skill and official MCP server are accessible before beginning substantial Kiln API investigations. If either is unavailable, report the limitation and use verified pinned documentation and source instead.
 - Do not automatically install, update or reconfigure tooling without approval.
 - Do not use MCP deployment or hot-reload operations without explicit authorisation.
