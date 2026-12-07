@@ -64,8 +64,20 @@ internal sealed class ControllerAim : IDisposable
             if (next.Mods.HasFlag(mod)) _buttons |= button;
     }
 
-    private static bool MapReady() => Client.InGame && Map.State is { IsOpen: true, Closing: false } && !MapMenu.IsOpen &&
-        !Ui.Screens.Current.PopupOpen && Capabilities.Is("map.actions");
+    internal static bool MapReady(MapState map)
+    {
+        var foreground = Ui.Screens.Current;
+        if (!Client.InGame || !foreground.InGame || foreground.PopupOpen || MapMenu.IsOpen ||
+            !map.IsOpen || map.Closing || map.Tab != MapMenuTab.Map || map.Handle.IsNone || !Capabilities.Is("map.actions")) return false;
+
+        // Kiln can keep an open map projection while gameplay has the foreground.
+        return foreground.Hud switch
+        {
+            HudScreen.Map => map.Screen == MapScreenKind.Standalone,
+            HudScreen.InGameMenu => map.Screen == MapScreenKind.MenuTab,
+            _ => false
+        };
+    }
 
     private void Draw(UiDraw draw)
     {
@@ -73,14 +85,15 @@ internal sealed class ControllerAim : IDisposable
         {
             if (_disposed) return;
             ReadBinding();
-            if (draw.Capturing || !MapReady())
+            var map = Map.State;
+            if (draw.Capturing || !MapReady(map))
             {
                 _shown = null;
                 _observedScreen = default;
                 Cancel("map closed, popup or input capture");
                 return;
             }
-            if (_buttons == 0 || Map.View is not { } view || view.Screen.IsNone ||
+            if (_buttons == 0 || Map.View is not { } view || view.Screen != map.Handle ||
                 view.AgeMilliseconds > FreshMs || !view.HasVisibleFrame && !_allowUnclipped) return;
             var r = view.Visible;
             var pixel = new Vector2((Math.Max(0, r.X) + Math.Min(view.ClientSize.X, r.Right)) / 2,
@@ -118,11 +131,18 @@ internal sealed class ControllerAim : IDisposable
         {
             if (_disposed) return false;
             ReadBinding();
+            var map = Map.State;
+            if (!MapReady(map))
+            {
+                _shown = null;
+                Cancel("map is no longer in the foreground");
+                return false;
+            }
             if (_hold.Active && press.Controller == _controller)
             {
                 if (press.VirtualKey == CancelButton && press.Down && !press.Repeat)
                 {
-                    var onMap = Map.State is { IsOpen: true, Closing: false } map && map.Handle == _screen;
+                    var onMap = map.Handle == _screen;
                     Cancel("B pressed");
                     return onMap;
                 }
@@ -133,13 +153,11 @@ internal sealed class ControllerAim : IDisposable
                     Cancel($"activation released or ended ({press.Ended}, leaked={press.Leaked})");
             }
             if (_buttons == 0 || !press.Down || press.Owned || press.Repeat) return false;
-            var mapState = Map.State;
-            if (!mapState.IsOpen || mapState.Closing) return false;
             var now = _clock();
             var target = _shown;
             if (press.VirtualKey != _chord.VirtualKey || press.Mods != _chord.Mods || press.Captured ||
                 press.TextInput || press.Leaked || _hold.Active || target is null || now - _shownAt > FreshMs ||
-                target.View.Screen != mapState.Handle || MapMenu.IsOpen || Ui.Screens.Current.PopupOpen)
+                target.View.Screen != map.Handle)
             {
                 Trace($"Teleport pad offer passed: pad={press.Controller}, key={press.VirtualKey}, mods={press.Mods}, binding={_chord}, captured={press.Captured}, text={press.TextInput}, leaked={press.Leaked}, active={_hold.Active}, aim={target?.View.Screen}, age={now-_shownAt}ms.");
                 return false;
@@ -174,8 +192,10 @@ internal sealed class ControllerAim : IDisposable
         {
             ReadBinding();
             if (!_hold.Active) return null;
-            if (!MapReady() || _screen != Map.State.Handle || session != _session)
+            var map = Map.State;
+            if (!MapReady(map) || _screen != map.Handle || session != _session)
             {
+                _shown = null;
                 Cancel("map, session or input observation expired");
                 return null;
             }

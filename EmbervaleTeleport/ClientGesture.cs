@@ -382,8 +382,9 @@ internal sealed class ClientGesture : IDisposable
     {
         var requestId = id ?? Guid.NewGuid().ToString("N");
         _log.Info($"Activation id={requestId}, method={method}, world={target.Position}, screen={target.View.Screen}, session={session}.");
-        if (_disposed || !Map.IsOpen || Map.State.Closing || session == 0 || !Client.InGame || Client.ClientWorldSession != session ||
-            !target.View.Screen.IsNone && target.View.Screen != Map.State.Handle)
+        var map = Map.State;
+        if (_disposed || !Map.IsOpen || map.Closing || method == "controller" && !ControllerAim.MapReady(map) || session == 0 || !Client.InGame || Client.ClientWorldSession != session ||
+            !target.View.Screen.IsNone && target.View.Screen != map.Handle)
         {
             _log.Info($"Request id={requestId} skipped before movement and close: stale world or map.");
             return;

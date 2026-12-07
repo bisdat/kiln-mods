@@ -725,6 +725,41 @@ using (var gestures = new ClientGesture(new Logger(), liveConfig, () => inputClo
     Equal(1,MapActions.Calls,"ordinary gameplay input never dispatches");
     Map.IsOpen=true;
     StepFrame(0);
+    // Keep the same live projection and handle across foreground changes, as in the client log.
+    foreach (var hud in new[] { HudScreen.InGame, HudScreen.Backpack, HudScreen.Invalid })
+    {
+        Ui.Screens.Current.Hud = hud;
+        Equal(false,KeyInput.Handler!(new(0x207)), $"RS passes through on {hud} before redraw");
+        StepFrame(PadButtons.RS);
+        Equal(0,UiDraw.Squares,$"no controller aim on {hud}");
+        Equal(false,KeyInput.Handler!(new(0x207)), $"RS still passes with an open map projection on {hud}");
+    }
+    Ui.Screens.Current.Hud = HudScreen.Map;
+    Map.Tab = MapMenuTab.Inventory;
+    StepFrame(0);
+    Equal(false,KeyInput.Handler!(new(0x207)), "standalone map HUD with inventory selected passes RS");
+    Ui.Screens.Current.Hud = HudScreen.InGameMenu;
+    Map.Route = MapScreenKind.MenuTab;
+    Map.Tab = MapMenuTab.Inventory;
+    StepFrame(0);
+    Equal(false,KeyInput.Handler!(new(0x207)), "inventory tab passes RS");
+    Map.Tab = MapMenuTab.Map;
+    StepFrame(0);
+    Equal(true,KeyInput.Handler!(new(0x207)), "map tab accepts fresh RS");
+    StepFrame(PadButtons.RS);
+    Map.Tab = MapMenuTab.Inventory;
+    Client.Advance(); // No draw or release between changing tab and ticking the hold.
+    Map.Tab = MapMenuTab.Map;
+    for (int i=0;i<12;i++) StepFrame(PadButtons.RS);
+    Equal(false,KeyInput.Handler!(new(0x207,Repeat:true)), "held RS cannot restart on map entry");
+    Equal(1,MapActions.Calls,"off-map and interrupted holds never dispatch");
+    StepFrame(0);
+    Equal(true,KeyInput.Handler!(new(0x207)), "new press on map tab after interrupted hold");
+    Ui.Screens.Current.Hud = HudScreen.InGame;
+    Equal(false,KeyInput.Handler!(new(0x20d)), "B passes to gameplay even before the next frame");
+    Ui.Screens.Current.Hud = HudScreen.Map;
+    Map.Route = MapScreenKind.Standalone;
+    StepFrame(0);
     Equal(KeyChord.Parse("Pad:RS"),KeyBindings.Row!.Key,"fresh profile defaults to R3");
     PadInput.Owner=true;
     Equal(true,KeyInput.Handler!(new(0x207)),"owning callback starts default R3");
