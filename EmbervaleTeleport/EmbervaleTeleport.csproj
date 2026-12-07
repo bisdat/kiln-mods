@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <KilnModId>embervale-teleport</KilnModId>
     <KilnModName>Embervale Teleport</KilnModName>
-    <Version>0.1.9</Version>
+    <Version>0.1.10</Version>
     <Authors>bisdat</Authors>
     <Description>Admin-only map teleport with server-verified terrain and protected landing confirmation.</Description>
     <PackageProjectUrl>https://github.com/bisdat/kiln-mods</PackageProjectUrl>

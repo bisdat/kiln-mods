@@ -5,6 +5,10 @@ using System.Numerics;
 namespace Kiln;
 
 internal record struct MapScreen(int Generation) { public bool IsNone => Generation == 0; }
+internal enum HudScreen { InGame, Map, InGameMenu, Backpack, Invalid }
+internal enum MapScreenKind { Standalone, MenuTab }
+internal enum MapMenuTab { Map, Inventory }
+internal record MapState(bool IsOpen, bool Closing, MapScreen Handle, MapScreenKind Screen, MapMenuTab Tab);
 internal record struct EntityId(uint Value);
 internal enum ProtectedTeleportOutcome { Landed, Recovered, Refused, NotMoved, TimedOut, Died, PlayerLeft, Interrupted, Canceled, WorldStopped }
 internal record ProtectedTeleportResult(ProtectedTeleportOutcome Outcome, EntityId Player, WorldPosition Position,
@@ -91,7 +95,9 @@ internal static class Map
     public static bool IsOpen = true;
     public static MapView? View = new();
     private static MapScreen _screen = new(1);
-    public static (bool IsOpen, bool Closing, MapScreen Handle) State => (IsOpen, false, _screen);
+    public static MapScreenKind Route = MapScreenKind.Standalone;
+    public static MapMenuTab Tab = MapMenuTab.Map;
+    public static MapState State => new(IsOpen, false, _screen, Route, Tab);
     internal static void Screen(int generation) => _screen = new(generation);
 }
 internal static class Client
@@ -130,7 +136,7 @@ internal static class Ui
     public static event Action<UiDraw>? Frame;
     public static void Render(bool captured = false) { UiDraw.Text = null; UiDraw.Squares = 0; Frame?.Invoke(new() { Capturing = captured }); }
     internal static class Screens { public static readonly Screen Current = new(); }
-    internal class Screen { public bool PopupOpen = false; public ScreenKind Kind => ScreenKind.Map; }
+    internal class Screen { public bool PopupOpen = false; public HudScreen Hud = HudScreen.Map; public bool InGame = true; public ScreenKind Kind => Hud == HudScreen.Map ? ScreenKind.Map : ScreenKind.Other; }
 }
 internal class Logger { public void Info(string _) { } public void Warn(string _) {} public void Error(Exception error,string text) {} }
 [Flags] internal enum KeyListenFlags { None=0, Pad = 2, Own = 4, Pointer=8 }
@@ -183,7 +189,7 @@ internal static class PadInput
 }
 
 internal enum UiMouseButton { Left, Right }
-internal enum ScreenKind { Map }
+internal enum ScreenKind { Map, Other }
 internal record struct TickInfo;
 internal enum ToastKind { Success,Warning }
 internal enum HudAnchor { TopCenter }
