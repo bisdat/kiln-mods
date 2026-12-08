@@ -14,10 +14,11 @@ public sealed class EndlessChestsMod : Mod
     private readonly HashSet<EntityId> _busy = [];
     private readonly Dictionary<EntityId, ObservedChest> _nameSeen = [];
 
-    private sealed class ObservedChest(WorldPosition at, ulong hash)
+    private sealed class ObservedChest(WorldPosition at, ulong hash, AutomaticName name)
     {
         public WorldPosition At { get; } = at;
         public ulong Hash { get; set; } = hash;
+        public AutomaticName Name { get; set; } = name;
         public bool NeedsClear { get; set; }
     }
 
@@ -50,7 +51,6 @@ public sealed class EndlessChestsMod : Mod
         var groups = _catalog.Groups.Count > 0 ? _catalog.Groups : ItemCatalogue.LoadEmbedded().Groups;
         _command = ChestCommand.Register(groups.Keys, HandleCommand);
         Context.Tick.Pre += Tick;
-        Log.Warn("Endless Chests: CLEAR ON RENAME and automatic Empty are enabled by default. Chest contents are permanently deleted on game-UI renames.");
     }
 
     public override void OnUnload()
@@ -87,7 +87,7 @@ public sealed class EndlessChestsMod : Mod
             _generation++;
             Log.Info($"Endless Chests: {catalogue.Groups.Count} canonical groups, {catalogue.Aliases.Count} aliases, " +
                 $"{catalogue.DisabledItems.Count} disabled items, {state.Chests.Count} persisted chests; " +
-                $"hashNames={catalogue.RecognizedNames}, autoNames={state.AutoNames}, " +
+                $"hashNames={catalogue.RecognizedNames}, autoNames={state.AutoNames}, autoNamesGroupsOnly={state.AutoNamesGroupsOnly}, " +
                 $"clearOnRename={state.ClearOnRename}, autoEmpty={state.AutoEmpty}, magic={catalogue.AllowMagicChests}");
             if (catalogue.IgnoredLegacyGroups > 0)
                 Log.Warn($"Endless Chests: ignored {catalogue.IgnoredLegacyGroups} old [Groups] entries in settings INI; " +
@@ -196,7 +196,7 @@ public sealed class EndlessChestsMod : Mod
         {
             case "help":
                 c.Reply("echest bind <group/item> | bind Empty | empty confirm | unbind | groups [search] | list | status | nameprobe | refill | reload. " +
-                    "Game-UI rename deletes existing chest contents before any new refill. Renaming to Empty clears without confirmation. " +
+                    "Eligible renames can clear contents. Automatic Empty handling applies only in unrestricted name mode. " +
                     "For a manual console clear, 'echest empty' still previews and 'echest empty confirm' confirms.");
                 break;
             case "reload":
@@ -207,7 +207,7 @@ public sealed class EndlessChestsMod : Mod
             case "status":
                 c.Reply($"Endless Chests: enabled={_settings.Enabled}, groups={_catalog.Groups.Count}, " +
                     $"aliases={_catalog.Aliases.Count}, known hashes={_catalog.RecognizedNames}, " +
-                    $"autoNames={_settings.AutoNames}, clearOnRename={_settings.ClearOnRename}, " +
+                    $"autoNames={_settings.AutoNames}, autoNamesGroupsOnly={_settings.AutoNamesGroupsOnly}, clearOnRename={_settings.ClearOnRename}, " +
                     $"autoEmpty={_settings.AutoEmpty}, blocked items={_catalog.DisabledItems.Count}, " +
                     $"items={Items.Available}, world={World.Available}, spawn={Spawn.Available}, " +
                     $"GUID={Saves.WorldId ?? "not ready"}, bindings={_settings.Chests.Count}. " +
@@ -418,55 +418,34 @@ public sealed class EndlessChestsMod : Mod
             if (!ChestNames.TryReadHash(id, out var hash))
                 continue; // Never mistake a temporarily unavailable component for a rename.
 
+            AutomaticName name;
             if (!_nameSeen.TryGetValue(id, out var seen) || Distance2(seen.At, at) > 0.01)
             {
-                _nameSeen[id] = new ObservedChest(at, hash);
-                if (ChestNames.IsEmptyHash(hash))
-                    Log.Info($"Endless Chests: chest {id} is named Empty; automatic deletion is enabled.");
-                // An existing Empty label is intentional and always has clearing semantics.
+                name = _settings.ObserveName(_catalog, hash, renamed: false);
+                _nameSeen[id] = new ObservedChest(at, hash, name);
             }
             else if (seen.Hash != hash)
             {
-                var previous = seen.Hash;
+                name = _settings.ObserveName(_catalog, hash, renamed: true);
                 seen.Hash = hash;
-                // Only a recognised destination is permitted to destroy
-                // inventory. An unknown label means STOP refilling and LEAVE
-                // every existing item untouched, including after a prior
-                // clear that was interrupted by another rename.
-                var recognized = ChestNames.IsEmptyHash(hash) ||
-                    _catalog.TryGameName(hash, out _);
-                seen.NeedsClear = _settings.ClearOnRename && recognized;
+                seen.Name = name;
+                seen.NeedsClear = name.ClearOnRename;
                 _pendingEmpty = null;
-                var from = _catalog.TryGameName(previous, out var priorName) ? priorName : $"0x{previous:X16}";
-                var to = ChestNames.IsEmptyHash(hash) ? "Empty" :
-                    _catalog.TryGameName(hash, out var nextName) ? nextName : "(unrecognized)";
-                Log.Info($"Endless Chests: game-UI rename on chest {id}: '{from}' -> '{to}'; " +
-                    (!recognized ? "unknown destination; contents preserved and no auto refill." :
-                    seen.NeedsClear ? "old contents scheduled for permanent deletion." :
-                    "clearOnRename disabled; existing contents preserved."));
-
-                // A manual binding would refill its old selection following the
-                // rename. Drop it when game-UI rename control takes over.
-                var binding = BoundAt(world, at);
-                if (binding is not null)
-                {
-                    _settings.Chests.Remove(binding);
-                    SaveSettings();
-                    Log.Info($"Endless Chests: detached manual binding '{binding.Selection}' after in-game rename.");
-                }
+                Log.Info($"Endless Chests: chest {id} renamed. Automatic selection={name.Selection ?? "(none)"}, " +
+                    $"clearOnRename={seen.NeedsClear}.");
+            }
+            else
+            {
+                // Empty also overrides bindings added after the initial observation.
+                if (!seen.Name.IsEmpty) continue;
+                name = seen.Name;
             }
 
-            // Empty always overrides any existing manual assignment, even if
-            // it was already named Empty before this process began.
-            if (ChestNames.IsEmptyHash(hash))
+            if (name.DetachBinding && BoundAt(world, at) is { } binding)
             {
-                var binding = BoundAt(world, at);
-                if (binding is not null)
-                {
-                    _settings.Chests.Remove(binding);
-                    SaveSettings();
-                    Log.Info($"Endless Chests: removed manual binding because chest {id} is named Empty.");
-                }
+                _settings.Chests.Remove(binding);
+                SaveSettings();
+                Log.Info($"Endless Chests: detached manual binding '{binding.Selection}' after observing chest name.");
             }
         }
     }
@@ -501,7 +480,7 @@ public sealed class EndlessChestsMod : Mod
                     Distance2(At(b), at) <= tolerance2);
 
                 var observed = _settings.AutoNames && _nameSeen.TryGetValue(id, out var o) ? o : null;
-                var isEmpty = observed is not null && ChestNames.IsEmptyHash(observed.Hash);
+                var isEmpty = observed?.Name.IsEmpty == true;
 
                 // A hash change requires clearing before ANY new refill.
                 // The pending state is retained while another transaction is busy.
@@ -534,13 +513,11 @@ public sealed class EndlessChestsMod : Mod
                     continue;
                 }
 
-                if (!_settings.AutoNames || observed is null ||
-                    !_catalog.TryGameName(observed.Hash, out var selection) ||
-                    string.Equals(selection, "Empty", StringComparison.OrdinalIgnoreCase))
+                if (observed?.Name.Selection is not { } selection)
                     continue;
 
                 _busy.Add(id);
-                _ = Refill(selection, id, generation, expectedHash: observed.Hash);
+                _ = Refill(selection, id, generation, expectedHash: observed.Hash, canonicalGroup: _settings.AutoNamesGroupsOnly);
             }
         }
         catch (Exception ex) { Log.Warn($"Endless Chests: chest scan failed: {ex.Message}"); }
@@ -592,29 +569,29 @@ public sealed class EndlessChestsMod : Mod
                 return;
 
             seen.NeedsClear = false;
-            var label = _catalog.TryGameName(hash, out var name) ? name : "(unknown name)";
+            var label = seen.Name.Selection;
             Log.Warn($"Endless Chests: auto-cleared {cleared}/{snapshot.Length} slots in chest {chest} after name '{label}'.");
 
-            if (!ChestNames.IsEmptyHash(hash) && _catalog.TryGameName(hash, out var selection))
-                await GiveSelection(selection, chest, generation, expectedHash: hash);
+            if (!seen.Name.IsEmpty && label is not null)
+                await GiveSelection(label, chest, generation, hash, _settings.AutoNamesGroupsOnly);
         }
         catch (Exception ex) { Log.Warn($"Endless Chests: automatic clearing on chest {chest} failed: {ex.Message}"); }
         finally { _busy.Remove(chest); }
     }
 
-    private async Task Refill(string selection, EntityId chest, int generation, ulong? expectedHash)
+    private async Task Refill(string selection, EntityId chest, int generation, ulong? expectedHash, bool canonicalGroup = false)
     {
-        try { await GiveSelection(selection, chest, generation, expectedHash); }
+        try { await GiveSelection(selection, chest, generation, expectedHash, canonicalGroup); }
         finally { _busy.Remove(chest); }
     }
 
-    private async Task GiveSelection(string selection, EntityId chest, int generation, ulong? expectedHash)
+    private async Task GiveSelection(string selection, EntityId chest, int generation, ulong? expectedHash, bool canonicalGroup)
     {
         try
         {
             var first = Items.Read(chest);
             if (first is not { Initialized: true }) return;
-            var plan = _catalog.Resolve(selection, Math.Min(first.GenericSlots, 72));
+            var plan = _catalog.Resolve(selection, Math.Min(first.GenericSlots, 72), canonicalGroup);
             if ((plan.Unknown.Count != 0 || plan.Blocked.Count != 0 || plan.Ambiguous.Count != 0) &&
                 _warned.Add(selection))
                 Log.Warn($"Endless Chests: '{selection}': {plan.Unknown.Count} unresolved or changed identities" +
@@ -633,7 +610,7 @@ public sealed class EndlessChestsMod : Mod
                     if (!ChestNames.TryReadHash(chest, out var currentHash) || currentHash != wantedHash)
                         break;
                 }
-                else if (TryGameSelection(chest, out var changedName, out _) &&
+                else if (_settings.AutoNames && !_settings.AutoNamesGroupsOnly && TryGameSelection(chest, out var changedName, out _) &&
                     string.Equals(changedName, "Empty", StringComparison.OrdinalIgnoreCase))
                     break;
                 var inv = Items.Read(chest);

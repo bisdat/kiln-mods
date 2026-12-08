@@ -1,6 +1,14 @@
-# Endless Chests (Kiln) — v0.6.6
+# Endless Chests (Kiln) — v0.6.7
 
 An independent C# implementation through the Kiln SDK, retaining the original Endless Chests group defaults (attributed to HipShot808) and adding dedicated weapon groups. It does **not** load or redistribute the Windows ShroudForge DLL or use undocumented native memory offsets.
+
+## Group-only automatic recognition in v0.6.7
+
+For use alongside Streamlined Logistics, set `autoNames` and `autoNamesGroupsOnly` to `true` in your existing `chests.json`, then run `echest reload`. Rename an empty chest to an enabled catalogue group such as `-Blocks`, `-Melee Armor 1` or `-Arrows` to refill it. Group matching accepts mixed case and uses the embedded group even if an INI alias shares its name.
+
+Ordinary labels, individual items, aliases, IDs, disabled groups and `Empty` have no automatic effect in this mode. Renaming a group chest to an ignored name stops automatic work and preserves the remaining inventory. A transaction already submitted can finish. A manual binding keeps refilling across ignored renames. Renaming to an enabled group takes over the binding and follows `clearOnRename`.
+
+Gameplay testing passed on 8 December 2026 with Endless Chests 0.6.7 and Streamlined Logistics 1.3.1. Run `echest status` to confirm `autoNames=True` and `autoNamesGroupsOnly=True` before testing a chest.
 
 ## Breaking group rename in v0.6.6
 
@@ -130,7 +138,7 @@ This snippet illustrates the IDs, not a complete JSON file. Names such as `Mycel
 
 Schema-v2 group entries are authoritative numeric IDs or explicit `{"variants":[idA,idB,...]}` lists when the game has multiple legitimate physical models with the same display name. Every ID is checked against the game before refill; missing/changed identities fail closed. All 27 previously unresolved group positions have been reconciled; the complete resolution ledger is in [the final audit](../docs/research/ENDLESS-CHESTS-FINAL-27.md).
 
-## Name-change behaviour
+## Name-change behaviour with unrestricted automatic recognition
 
 | Action using Enshrouded's in-game Rename interface | Behaviour |
 |---|---|
@@ -153,7 +161,7 @@ Enshrouded exposes only an **FNV-1a64 fingerprint** of each custom chest name th
 - All **230 canonical group names** (including the original 195) and all **2 aliases** accept **any ASCII uppercase/lowercase mixture** (for example `-sTaRtEr bLoCkS` or `-animalS`), including multiword names. Any recognised rename triggers the normal clear-and-refill.
 - For unique individual item labels with **30 or fewer ASCII letters**, the same arbitrary mixed-case matching is supported. For longer labels, original spelling, all-lowercase, ALL-UPPERCASE and title-case variants are covered, but arbitrary mixed-case letters are not yet guaranteed.
 - Unicode characters, including non-ASCII letter case variations, may need an exact or common-case spelling. Spaces, punctuation and apostrophes are unchanged by case-insensitive matching. FNV name collisions are rejected when detected.
-- All **32 ASCII capitalisations of `Empty`** are recognised independently and remain destructive.
+- Unrestricted recognition accepts all **32 ASCII capitalisations of `Empty`**. Group-only recognition ignores them all.
 
 No private string-store reads or Windows-client DLLs are required. The original name hashes were established from two successful live probes of the same game chest: `Starter Blocks = 0x35F105E7ECC53E32` and `Tools = 0xC26501E3ADE7DA3C`.
 
@@ -172,6 +180,7 @@ The active `chests.json` file (typically in `kiln/data/endless-chests-kiln/`) st
 {
   "enabled": true,
   "autoNames": true,
+  "autoNamesGroupsOnly": false,
   "clearOnRename": true,
   "autoEmpty": true,
   "recheckSeconds": 4,
@@ -183,6 +192,7 @@ The active `chests.json` file (typically in `kiln/data/endless-chests-kiln/`) st
 **Do not overwrite your existing `chests.json` with this example:** doing so would erase your manual binding list. Instead, edit individual options and use `echest reload` to apply them.
 
 - `autoNames=false`: disable the automatic game-name system (manual commands still work)
+- `autoNamesGroupsOnly=true` limits automatic recognition to enabled catalogue groups when `autoNames=true`. The default is `false`.
 - `clearOnRename=false`: recognised renames preserve existing items while changing the refill selection
 - `autoEmpty=false`: stop *repeated* Empty clears; with `clearOnRename=true`, a new rename to Empty still performs one clear
 
@@ -194,7 +204,7 @@ Gear level/rarity/perk upgrades and gem-level special items from ShroudForge are
 2. Use Kiln `0.2.0-dev.32.8` or later.
 3. From a successful [Endless Chests packaging run](https://github.com/bisdat/kiln-mods/actions/workflows/endless-chests.yml), download the `endless-chests-kiln-package` artifact, or use the [tagged GitHub Releases](https://github.com/bisdat/kiln-mods/releases) page for the individual ZIP and JSON catalogue and INI settings assets.
 4. Extract the Actions artifact (if downloaded) and import the versioned `endless-chests-kiln-*.zip` into Kiln's Library. Enable that version in the active profile and restart Enshrouded.
-5. Try **`-TOOLS → -starter blocks → My Storage → Empty`** on a throwaway chest. The unrecognised name must **not** delete the blocks; Empty **must** clear them without confirmation.
+5. Try **`-TOOLS → -starter blocks → My Storage → Empty`** on a throwaway chest. The blocks should survive the rename to `My Storage`. With default settings, `Empty` clears the chest. With group-only recognition, the blocks should survive both renames.
 
 ## Kiln console commands (optional)
 
@@ -212,7 +222,7 @@ In a locally hosted solo world, Kiln processes `kiln/control/console/*.cmd` afte
 | `echest refill` | Request the next scan |
 | `echest reload` | Reload chest bindings, canonical embedded JSON and settings INI |
 
-**Automatic game-UI `Empty` does not require commands.** The separate manual `echest empty` command retains preview/confirmation.
+**In unrestricted mode, automatic game-UI `Empty` does not require commands.** The separate manual `echest empty` command retains preview/confirmation.
 
 Run a read-only probe from a terminal **in the Enshrouded game folder**:
 
@@ -240,4 +250,4 @@ Local Linux build:
 KILN_RELEASE_TAG=v0.2.0-dev.32.9 bash scripts/build-compat.sh EndlessChests
 ```
 
-The output is `bin/Release/endless-chests-kiln-0.6.6.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).
+The output is `bin/Release/endless-chests-kiln-0.6.7.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).
