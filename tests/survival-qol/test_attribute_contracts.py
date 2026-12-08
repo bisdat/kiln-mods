@@ -19,7 +19,7 @@ STAMINA = (ROOT / "SurvivalQoL" / "StaminaRegenScale.cs").read_text(encoding="ut
 class SurvivalAttributeContracts(unittest.TestCase):
     def test_two_independent_sliders_and_no_legacy_ui_options(self):
         for name in ("UnderwaterBreathMultiplier", "FrostResistanceMultiplier"):
-            self.assertIn(f"public int {name} {{ get; set; }} = 10;", CONFIG)
+            self.assertIn(f"public int {name} {{ get; set; }} = 1;", CONFIG)
             self.assertIn("options." + name, MOD)
         self.assertEqual(CONFIG.count("[Range(1, 10)]"), 7)
         for obsolete in (
@@ -80,7 +80,6 @@ class SurvivalAttributeContracts(unittest.TestCase):
         self.assertEqual(MOD.count("private readonly WorldSettingOverride"), 1)
 
     def test_stamina_regeneration_slider_is_separate_from_infinite_stamina(self):
-        self.assertIn("public bool InfiniteStamina { get; set; } = true;", CONFIG)
         self.assertIn("public int StaminaRegenMultiplier { get; set; } = 1;", CONFIG)
         self.assertIn("options.StaminaRegenMultiplier > 1", MOD)
         self.assertIn("!options.InfiniteStamina &&", MOD)
@@ -119,8 +118,12 @@ class SurvivalAttributeContracts(unittest.TestCase):
         self.assertIn("Combat.Heal(player.Entity, requested)", MOD)
         self.assertIn("Abilities.Attributes.Add(player.Entity, AbilityResource.Mana, requested)", MOD)
 
-    def test_health_and_mana_default_change_has_distinct_library_version(self):
-        self.assertIn("<Version>0.2.5</Version>", PROJECT)
+    def test_vanilla_defaults_disable_gameplay_overrides(self):
+        for name in ("InfiniteStamina", "InfiniteMana", "NoFallDamage", "InfiniteWeaponDurability"):
+            self.assertIn(f"public bool {name} {{ get; set; }} = false;", CONFIG)
+
+    def test_vanilla_defaults_have_distinct_library_version(self):
+        self.assertIn("<Version>0.2.6</Version>", PROJECT)
 
     def test_pinned_sdk_includes_attribute_and_gamedata_apis(self):
         self.assertIn("Kiln.Sdk/0.2.0-dev.31.31", PROJECT)

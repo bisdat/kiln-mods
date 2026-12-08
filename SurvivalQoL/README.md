@@ -2,22 +2,24 @@
 
 An Enshrouded mod built with the Kiln SDK and .NET 10. Runs on the authoritative server world, including Kiln-hosted single-player; no client-side installation is required for hosted server logic.
 
+**v0.2.6 uses normal game settings for new configurations.** Kiln preserves saved values on upgrade. To use the new defaults in an existing profile, set the options in Kiln Configs to the values below.
+
 **v0.2.5 — native action speed multipliers. Gameplay acceptance: 12/12 PASS on Kiln dev.31.31 (Bazzite/Proton, 29 November 2026).** v0.2.3 set the default health and mana bonus regeneration to zero (normal game); v0.2.2 introduced stamina regeneration and v0.2.1 introduced oxygen/frost multipliers.
 
 ## Features
 
 | Option | Implementation | Default |
 | --- | --- | --- |
-| Infinite Stamina | Kiln Rules `MinStamina = 1`, `UnlimitedGliding` | On |
+| Infinite Stamina | Kiln Rules `MinStamina = 1`, `UnlimitedGliding` | Off (normal game) |
 | Stamina Regen Multiplier | `StaminaRegenMultiplier` 1×–10× | **1× (normal game)** |
 | Staff Casting Speed Multiplier (experimental) | `StaffCastingSpeedMultiplier` 1×–10×; changes spell ammo Charge Time config | **1× (normal game)** |
-| Infinite Mana | Kiln Rules `MinMana = 1` | On |
-| Underwater Breath Multiplier | `UnderwaterBreathMultiplier` 1×–10× | 10× |
-| Frost Resistance Multiplier | `FrostResistanceMultiplier` 1×–10× | 10× |
+| Infinite Mana | Kiln Rules `MinMana = 1` | Off (normal game) |
+| Underwater Breath Multiplier | `UnderwaterBreathMultiplier` 1×–10× | 1× (normal game) |
+| Frost Resistance Multiplier | `FrostResistanceMultiplier` 1×–10× | 1× (normal game) |
 | Fast Health Regen / Health Regen Per Second | Optional `Combat.Heal` bonus while injured | On, **0 extra HP/s** (normal game) |
 | Fast Mana Regen / Mana Regen Per Second | Optional `Abilities.Attributes.Add` bonus | On, **0 extra mana/s** (normal game) |
-| No Fall Damage | Cancel player `EntityFallEvent` | On |
-| Infinite Weapon Durability | Temporarily disable equipment durability globally | On |
+| No Fall Damage | Cancel player `EntityFallEvent` | Off (normal game) |
+| Infinite Weapon Durability | Temporarily disable equipment durability globally | Off (normal game) |
 
 `BodyHeat` provides frost protection, **not** the Shroud timer.
 
@@ -68,7 +70,7 @@ The multiplier always uses the **original** charge time and does not compound ed
 
 **Extended staff-casting research checklist:**
 
-1. In the active profile install `survival-qol-0.2.5.zip` and verify that version is loaded. At **1×**, compare Fireball or Ice Bolt charge and repeated-cast timing with the mod disabled.
+1. In the active profile install `survival-qol-0.2.6.zip` and verify that version is loaded. At **1×**, compare Fireball or Ice Bolt charge and repeated-cast timing with the mod disabled.
 2. Try **2×**, **5×**, and **10×** with the same staff, character, spell and equipment. Measure *time held until the spell is ready*, *release-to-projectile timing*, and *time until a second cast is possible*. Verify speed improves rather than merely the tooltip.
 3. Test a different spell (including an Eternal spell if available), then a wand. Wands must behave exactly as before. Repeat with/without Quick Charge if available.
 4. Change from **10× back to 1×** without restarting, check the full original delay and charges return, then unload/reload the mod and repeat.
@@ -98,7 +100,7 @@ Tracking state is isolated by player identity. Reconnects, changed attribute max
 
 ## Oxygen and frost duration — accepted in v0.2.1
 
-Independent 1×–10× `UnderwaterBreathMultiplier` and `FrostResistanceMultiplier` sliders (both default 10×) use the supported `GameAttribute.Oxygen` and `GameAttribute.BodyHeat` attributes. At 1× the mod does not modify the resource. At 10× the mod refunds roughly nine-tenths of observed depletion. The game's maxima and nominal timer start values are unchanged.
+Independent 1×–10× `UnderwaterBreathMultiplier` and `FrostResistanceMultiplier` sliders (both default 1×) use the supported `GameAttribute.Oxygen` and `GameAttribute.BodyHeat` attributes. At 1× the mod does not modify the resource. At 10× the mod refunds roughly nine-tenths of observed depletion. The game's maxima and nominal timer start values are unchanged.
 
 **In-game acceptance:** The player confirmed the existing countdown slows down rather than starting with more time, and accepted the practically equivalent increased duration. This is based on the game's net observed depletion and is not a modification of the native timer. Mixed depletion/restoration in a single tick can affect the measured ratio.
 
@@ -106,7 +108,7 @@ The legacy oxygen/frost `Double...` and `Infinite...` toggles were removed in v0
 
 ## Installation and testing
 
-1. Build or obtain **`survival-qol-0.2.5.zip`** from the [Package Survival QoL GitHub Action](../.github/workflows/build.yml). The package must be installed into Kiln Library and **version 0.2.5 selected in the active profile**. Reactivate/apply the profile and restart Enshrouded. For legacy drop-in installs only, unpack into `kiln/mods/`.
+1. Build or obtain **`survival-qol-0.2.6.zip`** from the [Package Survival QoL GitHub Action](../.github/workflows/build.yml). The package must be installed into Kiln Library and **version 0.2.6 selected in the active profile**. Reactivate/apply the profile and restart Enshrouded. For legacy drop-in installs only, unpack into `kiln/mods/`.
 2. In Kiln Configs, set **Health Regen Per Second** and **Mana Regen Per Second** to 0 (particularly when upgrading a profile previously set to 25/35); also verify **Stamina Regen Multiplier** remains 1–10, initially 1, independently of the **Infinite Stamina** toggle.
 3. Disable **Infinite Stamina**, spend stamina, and compare natural recovery at **1×, 2×, 5× and 10×** with the same character and equipment. At 1× recovery and its delay should remain vanilla; at 10× recovery should be substantially faster while the game's recharge delay remains.
 4. Re-enable **Infinite Stamina** and check it still keeps stamina full regardless of the multiplier. Change the slider during play and reconnect to ensure no stale bonus is applied.
@@ -124,4 +126,4 @@ dotnet run --project tests/survival-qol/DepletionMathTests/DepletionMathTests.cs
 bash scripts/build.sh
 ```
 
-The pinned build uses checksum-verified official Kiln dev.31.31 SDK/API packages. Run in the `kiln-build` Distrobox environment. `bash scripts/build.sh SurvivalQoL` produces `bin/Release/survival-qol-0.2.5.zip` using `KilnPack`, without rebuilding Kiln. The C# harness tests the production contribution reconciler through recording delegates: this TestKit release has no ActionSpeed fake. Source contracts check the Kiln adapter and existing features; the SDK compiler/analyzers verify API use. CI success cannot substitute for gameplay acceptance.
+The pinned build uses checksum-verified official Kiln dev.31.31 SDK/API packages. Run in the `kiln-build` Distrobox environment. `bash scripts/build.sh SurvivalQoL` produces `bin/Release/survival-qol-0.2.6.zip` using `KilnPack`, without rebuilding Kiln. The C# harness tests the production contribution reconciler through recording delegates: this TestKit release has no ActionSpeed fake. Source contracts check the Kiln adapter and existing features; the SDK compiler/analyzers verify API use. CI success cannot substitute for gameplay acceptance.
