@@ -11,17 +11,15 @@ namespace Kiln
         public static ItemInfo? Get(ItemId id) => Registry.GetValueOrDefault(id.Value);
     }
     public sealed class CommandException(string message) : Exception(message);
-}
-namespace EndlessChests
-{
-    internal static class ChestNames
+    public readonly record struct EntityId(uint Value);
+    public static class World
     {
-        public static ulong Hash(string name)
+        public static bool Available => false;
+        public static int ComponentSize(EntityId id, string name) => 0;
+        public static bool TryRead<T>(EntityId id, string name, out T value) where T : unmanaged
         {
-            var hash = 14695981039346656037UL;
-            foreach (var b in System.Text.Encoding.UTF8.GetBytes(name))
-                hash = unchecked((hash ^ b) * 1099511628211UL);
-            return hash;
+            value = default;
+            return false;
         }
     }
 }

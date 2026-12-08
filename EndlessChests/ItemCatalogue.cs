@@ -29,6 +29,8 @@ internal sealed class ItemCatalogue
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ChestNameMatcher _nameMatcher = new();
 
+    private readonly ChestNameMatcher _groupMatcher = new();
+
     public int RecognizedNames => _nameMatcher.Count;
     public bool AllowMagicChests { get; private set; }
     public bool EnableGemLevels { get; private set; }
@@ -36,6 +38,14 @@ internal sealed class ItemCatalogue
 
     public bool TryGameName(ulong hash, out string selection) =>
         _nameMatcher.TryResolve(hash, out selection);
+
+    public string? AutomaticSelection(ulong hash, bool groupsOnly)
+    {
+        if (groupsOnly)
+            return _groupMatcher.TryResolve(hash, out var group) && !DisabledGroups.Contains(group) ? group : null;
+        if (ChestNames.IsEmptyHash(hash)) return "Empty";
+        return TryGameName(hash, out var selection) ? selection : null;
+    }
 
     private static string EmbeddedText(string resource)
     {
@@ -219,6 +229,8 @@ internal sealed class ItemCatalogue
                 _directNames.Add(entry.DisplayName, id);
         }
 
+        foreach (var group in Groups.Keys) _groupMatcher.Add(group);
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in Groups.Keys.Concat(Aliases.Keys)
                      .Concat(_directNames.Where(x => x.Value.HasValue).Select(x => x.Key))
@@ -268,9 +280,9 @@ internal sealed class ItemCatalogue
             ? item : null;
     }
 
-    public SelectionPlan Resolve(string requested, int maxItems)
+    public SelectionPlan Resolve(string requested, int maxItems, bool canonicalGroup = false)
     {
-        var selection = ExpandAlias(requested);
+        var selection = canonicalGroup ? requested : ExpandAlias(requested);
         if (string.Equals(selection, "Empty", StringComparison.OrdinalIgnoreCase))
             return new SelectionPlan(selection, [], [], [], [], true);
 

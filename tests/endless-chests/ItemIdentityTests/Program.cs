@@ -133,6 +133,44 @@ try
     File.WriteAllText(settings, $"[DisabledGroups]\n-Crafting G-O=0\n[DisabledItems]\n{id}=0\n");
     Check(ItemCatalogue.LoadOrCreate(settings).Resolve(id.ToString(), 72).Items.Count == 1,
         "false disable setting blocked item");
+    File.WriteAllText(settings, "[Aliases]\n-Blocks=-Arrows\n-Workshop=-Arrows\n[DisabledGroups]\n-Tools=1\n");
+    var overridden = ItemCatalogue.LoadOrCreate(settings);
+    var groupsOnly = new ChestSettings { AutoNamesGroupsOnly = true };
+    AutomaticName Observe(ChestSettings mode, string label, bool renamed) =>
+        mode.ObserveName(overridden, ChestNames.Hash(label), renamed);
+
+    foreach (var label in new[] { "Blocks", "Stone Blocks", "Weapons", "eMpTy", "--Blocks",
+        "-Unknown", "-Tools", "-Workshop", "Daggers", id.ToString() })
+    {
+        Check(Observe(groupsOnly, label, false) == default, $"startup acted on {label}");
+        Check(Observe(groupsOnly, label, true) == default, $"rename scheduled work or detached binding for {label}");
+    }
+    foreach (var (label, canonical) in new[] { ("-bLoCkS", "-Blocks"), ("-Melee Armor 1", "-Melee Armor 1"),
+        ("-Arrows", "-Arrows") })
+    {
+        Check(Observe(groupsOnly, label, false) == new AutomaticName(canonical, false, false, false),
+            $"first observation cleared or took over {label}");
+        Check(Observe(groupsOnly, label, true) == new AutomaticName(canonical, false, true, true),
+            $"group rename did not clear and take over {label}");
+    }
+    groupsOnly.ClearOnRename = false;
+    Check(Observe(groupsOnly, "-Arrows", true) == new AutomaticName("-Arrows", false, false, true),
+        "non-destructive group takeover lost");
+    Check(overridden.Resolve("-Blocks", 72, canonicalGroup: true).Items.SequenceEqual(catalogue.Resolve("-Blocks", 72).Items),
+        "automatic group refill followed shadowing alias");
+    Check(overridden.Resolve("-Blocks", 72).Items.SequenceEqual(overridden.Resolve("-Arrows", 72).Items),
+        "manual selection lost alias resolution");
+    Check(!saved.AutoNamesGroupsOnly, "legacy save enabled the new mode");
+    foreach (var mode in new[] { saved, new ChestSettings { AutoNamesGroupsOnly = false } })
+    {
+        Check(Observe(mode, "EmPtY", false) == new AutomaticName("Empty", true, false, true), "legacy Empty startup changed");
+        Check(Observe(mode, "ordinary", true).DetachBinding, "unrestricted rename kept binding");
+        foreach (var label in new[] { "-Workshop", "Daggers", id.ToString() })
+            Check(Observe(mode, label, true).ClearOnRename, $"unrestricted mode lost {label}");
+    }
+    foreach (var restrict in new[] { false, true })
+        Check(Observe(new ChestSettings { AutoNames = false, AutoNamesGroupsOnly = restrict }, "-Blocks", true) == default,
+            "autoNames=false allowed group takeover");
     Console.WriteLine($"PASS: {checks} executable catalogue assertions (fake registry; no game/TestKit).");
 }
 finally { File.Delete(settings); }

@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../EndlessChests/ChestNames.cs" Link="ChestNames.cs" />
     <Compile Include="../../../EndlessChests/ChestSettings.cs" Link="ChestSettings.cs" />
     <Compile Include="../../../EndlessChests/ItemCatalogue.cs" Link="ItemCatalogue.cs" />
     <Compile Include="../../../EndlessChests/ChestNameMatcher.cs" Link="ChestNameMatcher.cs" />
