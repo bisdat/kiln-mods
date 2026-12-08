@@ -9,8 +9,7 @@ const string configId = modId + "-server";
 var package = Directory.CreateTempSubdirectory("endless-package-");
 try
 {
-    ZipFile.ExtractToDirectory(args.Single(), package.FullName);
-    var modFolder = Path.Combine(package.FullName, modId);
+    var modFolder = ExtractMod(args.Single(), package.FullName);
     UpgradeAndLiveChanges(modFolder);
     ManualBindingRoundTrip(modFolder);
     FailedImportAndRetry(modFolder);
@@ -18,6 +17,28 @@ try
     Console.WriteLine("PASS: packaged mod migration, native menu schema, live edits and binding persistence");
 }
 finally { package.Delete(true); }
+
+static string ExtractMod(string zipPath, string destination)
+{
+    using var release = ZipFile.OpenRead(zipPath);
+    var folder = Path.Combine(destination, modId);
+    if (release.GetEntry(modId + "/kiln.mod.json") is not null)
+    {
+        release.ExtractToDirectory(destination);
+    }
+    else
+    {
+        // Newer SDKs wrap a root-level mod payload in a single .kiln archive.
+        if (release.Entries.Count != 1 || !release.Entries[0].FullName.EndsWith(".kiln", StringComparison.Ordinal))
+            throw new InvalidDataException("Expected a mod directory or a single .kiln payload in " + zipPath);
+        using var stream = release.Entries[0].Open();
+        using var payload = new ZipArchive(stream, ZipArchiveMode.Read);
+        payload.ExtractToDirectory(folder);
+    }
+    using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "kiln.mod.json")));
+    Check(manifest.RootElement.GetProperty("id").GetString() == modId, "Unexpected packaged mod");
+    return folder;
+}
 
 static void Check(bool passed, string message)
 {
