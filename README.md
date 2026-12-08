@@ -12,7 +12,7 @@ Admins in a player flame base can open a rescued, assigned primary survivor’s 
 
 [Survival QoL documentation](SurvivalQoL/README.md) | [Build workflow](.github/workflows/build.yml)
 
-Implements infinite stamina, infinite mana, fast health regeneration, fast mana regeneration, no fall damage and disabled equipment durability loss using Kiln's supported services.
+**Survival QoL v0.2.6** defaults to normal gameplay. Infinite stamina, infinite mana, fall protection and infinite equipment durability default to off. All multipliers start at 1×. Health and mana regeneration bonuses are enabled with 0 extra points per second. Kiln preserves existing profile settings on upgrade.
 
 **Survival QoL v0.2.5:** Adds independent 1×–10× melee, bow and tool action speeds (default 1×), requiring Kiln dev.31.31 / API 0.2.28. Live changes, capability recovery and a 2× melee safeguard without contact sampling are included; gameplay acceptance passed (12/12 checks, Kiln dev.31.31 on Bazzite/Proton, 29 November 2026). Existing staff charge-time functionality is unchanged. **v0.2.3:** Health and Mana Regen Per Second now default to **0 additional points/s (normal game)**, while optional bonus rates remain selectable from 0–100 points/s. Existing active-profile values are preserved; set previously saved 25/35 values to 0 manually to adopt the new baseline. **v0.2.2** introduced the independent 1×–10× stamina recovery slider (1× = native recovery), and **v0.2.1** introduced the accepted oxygen/frost duration multipliers. See the [mod guide](SurvivalQoL/README.md).
 
