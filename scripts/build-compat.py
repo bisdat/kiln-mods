@@ -186,6 +186,10 @@ def build(mod: str) -> None:
                 api_dir = Path(env["NUGET_PACKAGES"]) / "kiln.api" / version
                 print(run("dotnet", "run", "--project", "tests/endless-chests/CommandTests",
                           "-c", "Release", f"-p:KilnApiDir={api_dir}", env=env))
+                sdk_dir = Path(env["NUGET_PACKAGES"]) / "kiln.sdk" / version
+                print(run("dotnet", "run", "--project", "tests/endless-chests/NativeSettingsTests",
+                          "-c", "Release", f"-p:KilnApiDir={api_dir}", f"-p:KilnSdkDir={sdk_dir}",
+                          "--", str(package), env=env))
         finally:
             project.write_bytes(original)
 

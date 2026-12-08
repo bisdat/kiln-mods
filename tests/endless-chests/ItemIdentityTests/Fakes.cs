@@ -2,6 +2,8 @@
 // is faked; the tests execute production ItemCatalogue and ChestNameMatcher.
 namespace Kiln
 {
+    public sealed class CommentAttribute(string text) : Attribute { public string Text => text; }
+    public sealed class RangeAttribute(double min, double max) : Attribute { public double Min => min; public double Max => max; }
     public readonly record struct ItemId(uint Value);
     public sealed record ItemInfo(ItemId Id, string Name, string? DisplayName,
         string Category, bool IsBlueprint = false);

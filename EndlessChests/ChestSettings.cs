@@ -1,23 +1,34 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kiln;
+
 namespace EndlessChests;
 
-// Per-world chest assignments and scheduling. Item groups, aliases, and global
-// filters are configured separately from this state file.
 public sealed class ChestSettings
 {
+    [Comment("Enable chest refills and automatic name processing.")]
     public bool Enabled { get; set; } = true;
-    // When enabled, unbound chests named with an exact default group/alias/item
-    // replenish automatically using their ECS CustomPlayerString hash.
+
+    [Comment("Recognise in-game chest names automatically. Manual bindings also work with this off.")]
     public bool AutoNames { get; set; } = true;
+
+    [Comment("Recognise only enabled, hyphen-prefixed catalogue groups. Ordinary labels and Empty have no automatic effect.")]
     public bool AutoNamesGroupsOnly { get; set; }
-    // Destructive by owner request: a game-UI rename clears old contents
-    // before refilling the newly recognised selection.
+
+    [Comment("Permanently clear old contents when a chest is renamed to a recognised selection.")]
     public bool ClearOnRename { get; set; } = true;
-    // A chest already named exactly "Empty" keeps clearing contents on
-    // every scheduled scan, without a console preview/confirmation.
+
+    [Comment("Repeatedly clear chests named Empty in unrestricted automatic mode, including on startup.")]
     public bool AutoEmpty { get; set; } = true;
+
+    [Comment("Include Magic Chests in scans and nearby chest commands.")]
+    public bool AllowMagicChests { get; set; } = true;
+
+    [Comment("Seconds between chest scans."), Range(2, 120)]
     public int RecheckSeconds { get; set; } = 4;
+
+    [Comment("Maximum distance in metres from the saved position of a manually bound chest."), Range(0.25, 2)]
     public double PositionToleranceMeters { get; set; } = 0.75;
-    public List<ChestBinding> Chests { get; set; } = [];
 
     internal AutomaticName ObserveName(ItemCatalogue catalogue, ulong hash, bool renamed)
     {
@@ -32,6 +43,15 @@ public sealed class ChestSettings
 }
 
 internal readonly record struct AutomaticName(string? Selection, bool IsEmpty, bool ClearOnRename, bool DetachBinding);
+
+internal sealed class ChestState
+{
+    public List<ChestBinding> Chests { get; set; } = [];
+
+    // Other profiles can share this data directory and still need their first import.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? LegacyFields { get; set; }
+}
 
 public sealed class ChestBinding
 {

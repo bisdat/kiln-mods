@@ -6,7 +6,9 @@ namespace EndlessChests;
 
 public sealed class EndlessChestsMod : Mod
 {
-    private ChestSettings _settings = new();
+    private ChestState _state = new();
+    private ChestSettings _settings = new() { Enabled = false };
+    private ModConfig<ChestSettings>? _nativeConfig;
     private ItemCatalogue _catalog = new();
     private string _settingsFile = "";
     private string _catalogFile = "";
@@ -58,6 +60,7 @@ public sealed class EndlessChestsMod : Mod
         _stopping = true;
         _generation++;
         _pendingEmpty = null;
+        if (_nativeConfig is not null) _nativeConfig.Changed -= OnSettingsChanged;
         _command?.Dispose();
         _busy.Clear();
         _nameSeen.Clear();
@@ -68,27 +71,34 @@ public sealed class EndlessChestsMod : Mod
         try
         {
             var catalogue = ItemCatalogue.LoadOrCreate(_catalogFile);
-            if (!File.Exists(_settingsFile))
-                File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new ChestSettings(), Json));
-            var state = JsonSerializer.Deserialize<ChestSettings>(File.ReadAllText(_settingsFile), Json)
+            string stateJson;
+            try { stateJson = File.ReadAllText(_settingsFile); }
+            catch (FileNotFoundException) { stateJson = "{}"; }
+            var state = JsonSerializer.Deserialize<ChestState>(stateJson, Json)
                 ?? throw new InvalidDataException("chests.json is empty");
-            if (state.Chests is null || state.PositionToleranceMeters is < 0.25 or > 2.0
-                || !double.IsFinite(state.PositionToleranceMeters) || state.RecheckSeconds is < 2 or > 120)
-                throw new InvalidDataException("positionToleranceMeters must be 0.25..2.0; recheckSeconds must be 2..120");
-            if (state.Chests.Any(c => string.IsNullOrWhiteSpace(c.WorldId) ||
+            if (state.Chests is null || state.Chests.Any(c => c is null || string.IsNullOrWhiteSpace(c.WorldId) ||
                 string.IsNullOrWhiteSpace(c.Selection) || !double.IsFinite(c.X) ||
                 !double.IsFinite(c.Y) || !double.IsFinite(c.Z)))
-                throw new InvalidDataException("A chest binding has an invalid world, position, or selection");
+                throw new InvalidDataException("Invalid chest binding in chests.json");
+
+            if (_nativeConfig is null)
+            {
+                SeedNativeConfig(stateJson, catalogue.AllowMagicChests);
+                _nativeConfig = Config.Register<ChestSettings>(ConfigKind.Server);
+                _nativeConfig.Changed += OnSettingsChanged;
+            }
+            else
+                _nativeConfig.Reload();
+
+            if (_nativeConfig.LastError is { } error)
+                throw new InvalidDataException(error);
             _catalog = catalogue;
-            _settings = state;
-            _pendingEmpty = null;
-            _warned.Clear();
-            _nameSeen.Clear();
-            _generation++;
-            Log.Info($"Endless Chests: {catalogue.Groups.Count} canonical groups, {catalogue.Aliases.Count} aliases, " +
-                $"{catalogue.DisabledItems.Count} disabled items, {state.Chests.Count} persisted chests; " +
-                $"hashNames={catalogue.RecognizedNames}, autoNames={state.AutoNames}, autoNamesGroupsOnly={state.AutoNamesGroupsOnly}, " +
-                $"clearOnRename={state.ClearOnRename}, autoEmpty={state.AutoEmpty}, magic={catalogue.AllowMagicChests}");
+            _state = state;
+            _settings = _nativeConfig.Value;
+            ResetScan();
+            Log.Info($"Endless Chests: {_catalog.Groups.Count} groups, {_state.Chests.Count} bindings, " +
+                $"autoNames={_settings.AutoNames}, autoNamesGroupsOnly={_settings.AutoNamesGroupsOnly}, " +
+                $"clearOnRename={_settings.ClearOnRename}, autoEmpty={_settings.AutoEmpty}, magic={_settings.AllowMagicChests}");
             if (catalogue.IgnoredLegacyGroups > 0)
                 Log.Warn($"Endless Chests: ignored {catalogue.IgnoredLegacyGroups} old [Groups] entries in settings INI; " +
                     "the embedded JSON catalogue is authoritative. Remove the retired section after backing up your INI.");
@@ -99,17 +109,59 @@ public sealed class EndlessChestsMod : Mod
             ex is InvalidOperationException)
         {
             _settings = new ChestSettings { Enabled = false };
-            _pendingEmpty = null;
-            _generation++;
+            _state = new ChestState();
+            ResetScan();
             Log.Error(ex, "Endless Chests: config invalid; disabled until repaired and 'echest reload'");
         }
+    }
+
+    // Register creates the native file when absent. Publish the complete first
+    // import before registration so an interrupted upgrade can retry from 0.6.7.
+    private static void SeedNativeConfig(string stateJson, bool allowMagic)
+    {
+        var path = Path.Combine(Config.Directory, "endless-chests-kiln-server.json");
+        if (File.Exists(path)) return;
+        var seed = JsonSerializer.Deserialize<ChestSettings>(stateJson, Json)
+            ?? throw new InvalidDataException("Missing legacy settings");
+        if (seed.RecheckSeconds is < 2 or > 120 || !double.IsFinite(seed.PositionToleranceMeters) ||
+            seed.PositionToleranceMeters is < 0.25 or > 2.0)
+            throw new InvalidDataException("Invalid legacy scan interval or position tolerance");
+        seed.AllowMagicChests = allowMagic;
+        Directory.CreateDirectory(Config.Directory);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(seed, JsonSerializerOptions.Web));
+            try { File.Move(temp, path); }
+            catch (IOException) when (File.Exists(path)) { } // Another instance seeded this profile.
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private void OnSettingsChanged(ConfigChangedEvent change)
+    {
+        // Kiln updates Value in place before raising Changed on the tick thread.
+        // Changing just the timer must preserve any pending rename clear.
+        if (change.Changed.Count == 1 && change.Has("recheckSeconds"))
+            _elapsed = 0;
+        else
+            ResetScan();
+    }
+
+    private void ResetScan()
+    {
+        _pendingEmpty = null;
+        _warned.Clear();
+        _nameSeen.Clear();
+        _elapsed = 0;
+        _generation++; // Any pending transaction must recheck before issuing another operation.
     }
 
     private void SaveSettings()
     {
         // A temporary file avoids losing every chest assignment on an interrupted write.
         var tmp = _settingsFile + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_settings, Json));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(_state, Json));
         File.Move(tmp, _settingsFile, overwrite: true);
         _generation++;
     }
@@ -139,7 +191,7 @@ public sealed class EndlessChestsMod : Mod
             if (name is null || !name.StartsWith("Prop_", StringComparison.OrdinalIgnoreCase) ||
                 !name.Contains("Storage", StringComparison.OrdinalIgnoreCase)) continue;
             var magic = name.Contains("Magic", StringComparison.OrdinalIgnoreCase);
-            if (magic && !_catalog.AllowMagicChests) continue;
+            if (magic && !_settings.AllowMagicChests) continue;
             if (inventory.GenericSlots < 24 || inventory.GenericSlots > (magic ? 72 : 56))
                 continue;
             if (World.Position(id) is { } position)
@@ -169,7 +221,7 @@ public sealed class EndlessChestsMod : Mod
         ?? throw new CommandException("World save GUID unavailable; enter a saved world first.");
 
     private ChestBinding? BoundAt(string world, WorldPosition at) =>
-        _settings.Chests.FirstOrDefault(b => b.WorldId == world &&
+        _state.Chests.FirstOrDefault(b => b.WorldId == world &&
             Distance2(At(b), at) <= _settings.PositionToleranceMeters * _settings.PositionToleranceMeters);
 
     private bool TryGameSelection(EntityId chest, out string selection, out ulong fingerprint)
@@ -201,16 +253,17 @@ public sealed class EndlessChestsMod : Mod
                 break;
             case "reload":
                 LoadSettings();
-                c.Reply(_settings.Enabled ? $"Settings INI and canonical JSON loaded: {_catalog.Groups.Count} groups." :
-                    "Refills disabled; inspect chests.json, endless-chests.ini and kiln.log.");
+                c.Reply(_settings.Enabled ? $"Native settings, bindings and catalogue loaded: {_catalog.Groups.Count} groups." :
+                    "Refills disabled; inspect the native settings and kiln.log.");
                 break;
             case "status":
                 c.Reply($"Endless Chests: enabled={_settings.Enabled}, groups={_catalog.Groups.Count}, " +
                     $"aliases={_catalog.Aliases.Count}, known hashes={_catalog.RecognizedNames}, " +
                     $"autoNames={_settings.AutoNames}, autoNamesGroupsOnly={_settings.AutoNamesGroupsOnly}, clearOnRename={_settings.ClearOnRename}, " +
-                    $"autoEmpty={_settings.AutoEmpty}, blocked items={_catalog.DisabledItems.Count}, " +
+                    $"autoEmpty={_settings.AutoEmpty}, allowMagicChests={_settings.AllowMagicChests}, " +
+                    $"recheckSeconds={_settings.RecheckSeconds}, positionToleranceMeters={_settings.PositionToleranceMeters}, blocked items={_catalog.DisabledItems.Count}, " +
                     $"items={Items.Available}, world={World.Available}, spawn={Spawn.Available}, " +
-                    $"GUID={Saves.WorldId ?? "not ready"}, bindings={_settings.Chests.Count}. " +
+                    $"GUID={Saves.WorldId ?? "not ready"}, bindings={_state.Chests.Count}. " +
                     "Original-name matching available (exact FNV-1a UTF-8 hash).");
                 break;
             case "groups":
@@ -224,7 +277,7 @@ public sealed class EndlessChestsMod : Mod
             case "list":
             {
                 var world = WorldId();
-                var binds = _settings.Chests.Where(b => b.WorldId == world).ToArray();
+                var binds = _state.Chests.Where(b => b.WorldId == world).ToArray();
                 c.Reply(binds.Length == 0 ? "No bound chests in this world." :
                     string.Join("; ", binds.Take(12).Select(b => $"{b.Selection} @ {b.X:F1},{b.Y:F1},{b.Z:F1}")) +
                     (binds.Length > 12 ? $" (+{binds.Length - 12} more)" : ""));
@@ -234,7 +287,7 @@ public sealed class EndlessChestsMod : Mod
             case "name":
             {
                 if (c.Count < 2) throw c.Usage("enter a canonical group, unique item name or numeric item ID");
-                if (!_settings.Enabled) c.Fail("Endless Chests is disabled in chests.json.");
+                if (!_settings.Enabled) c.Fail("Endless Chests is disabled; check the native settings and kiln.log.");
                 if (Items.Status() is not { Transactions: true, Catalog: true })
                     c.Fail("Kiln.Items is not ready.");
                 var requested = string.Join(" ", c.Args.Skip(1)).Trim();
@@ -253,7 +306,7 @@ public sealed class EndlessChestsMod : Mod
                 var plan = _catalog.Resolve(selection, Math.Min(inv!.GenericSlots, 72));
                 if (plan.Items.Count == 0)
                     c.Fail($"No allowed items in '{selection}'. Check the canonical JSON catalogue and INI numeric exclusions.");
-                _settings.Chests.Add(new ChestBinding { WorldId = world, X = at.X, Y = at.Y, Z = at.Z,
+                _state.Chests.Add(new ChestBinding { WorldId = world, X = at.X, Y = at.Y, Z = at.Z,
                     Selection = selection });
                 SaveSettings();
                 c.Reply($"Bound chest {id} to '{selection}' ({plan.Items.Count} supported item types). " +
@@ -266,7 +319,7 @@ public sealed class EndlessChestsMod : Mod
                 var world = WorldId();
                 var (_, at) = Nearest(c);
                 var bind = BoundAt(world, at) ?? throw new CommandException("The nearest chest is not bound.");
-                _settings.Chests.Remove(bind);
+                _state.Chests.Remove(bind);
                 SaveSettings();
                 _pendingEmpty = null;
                 c.Reply($"Unbound '{bind.Selection}'. All existing chest contents preserved.");
@@ -367,7 +420,7 @@ public sealed class EndlessChestsMod : Mod
         // Stop future refills BEFORE any asynchronous item removal is submitted.
         if (bound != null)
         {
-            _settings.Chests.Remove(bound);
+            _state.Chests.Remove(bound);
             SaveSettings();
         }
         var generation = _generation;
@@ -443,7 +496,7 @@ public sealed class EndlessChestsMod : Mod
 
             if (name.DetachBinding && BoundAt(world, at) is { } binding)
             {
-                _settings.Chests.Remove(binding);
+                _state.Chests.Remove(binding);
                 SaveSettings();
                 Log.Info($"Endless Chests: detached manual binding '{binding.Selection}' after observing chest name.");
             }
@@ -476,7 +529,7 @@ public sealed class EndlessChestsMod : Mod
             {
                 if (_busy.Contains(id)) continue;
 
-                var binding = _settings.Chests.FirstOrDefault(b => b.WorldId == world &&
+                var binding = _state.Chests.FirstOrDefault(b => b.WorldId == world &&
                     Distance2(At(b), at) <= tolerance2);
 
                 var observed = _settings.AutoNames && _nameSeen.TryGetValue(id, out var o) ? o : null;
