@@ -103,7 +103,7 @@ try
         Check(catalogue.Resolve(alias.Key, 72).Items.Select(i => i.Id.Value).SequenceEqual(
             catalogue.Resolve(alias.Value, 72).Items.Select(i => i.Id.Value)), "alias selection changed");
 
-    var saved = JsonSerializer.Deserialize<ChestSettings>(
+    var saved = JsonSerializer.Deserialize<ChestState>(
         """{"Chests":[{"WorldId":"example","X":1,"Y":2,"Z":3,"Selection":"Blocks"}]}""")!;
     var binding = saved.Chests.Single();
     Check(catalogue.Resolve(binding.Selection, 72).Unknown.SequenceEqual(["Blocks"]), "old binding unexpectedly resolves");
@@ -160,8 +160,9 @@ try
         "automatic group refill followed shadowing alias");
     Check(overridden.Resolve("-Blocks", 72).Items.SequenceEqual(overridden.Resolve("-Arrows", 72).Items),
         "manual selection lost alias resolution");
-    Check(!saved.AutoNamesGroupsOnly, "legacy save enabled the new mode");
-    foreach (var mode in new[] { saved, new ChestSettings { AutoNamesGroupsOnly = false } })
+    var legacyDefaults = JsonSerializer.Deserialize<ChestSettings>("{}")!;
+    Check(!legacyDefaults.AutoNamesGroupsOnly, "legacy save enabled the new mode");
+    foreach (var mode in new[] { legacyDefaults, new ChestSettings { AutoNamesGroupsOnly = false } })
     {
         Check(Observe(mode, "EmPtY", false) == new AutomaticName("Empty", true, false, true), "legacy Empty startup changed");
         Check(Observe(mode, "ordinary", true).DetachBinding, "unrestricted rename kept binding");

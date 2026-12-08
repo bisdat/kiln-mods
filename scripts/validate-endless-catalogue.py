@@ -247,11 +247,11 @@ assert "LegacyUnnumberedVariantIds" not in source
 assert "LegacyWallHangingIds" not in source
 # An unsuccessful manual bind must leave the existing saved binding intact.
 bind_command = runtime.split('case "bind":', 1)[1].split('case "unbind":', 1)[0]
-assert bind_command.index("if (BoundAt(world, at) is not null) c.Fail") < bind_command.index("_settings.Chests.Add(")
-assert bind_command.index("if (plan.Items.Count == 0)") < bind_command.index("_settings.Chests.Add(")
-assert "_settings.Chests.Remove" not in bind_command and "_settings.Chests.Clear" not in bind_command
+assert bind_command.index("if (BoundAt(world, at) is not null) c.Fail") < bind_command.index("_state.Chests.Add(")
+assert bind_command.index("if (plan.Items.Count == 0)") < bind_command.index("_state.Chests.Add(")
+assert "_state.Chests.Remove" not in bind_command and "_state.Chests.Clear" not in bind_command
 assert bind_command.count("SaveSettings();") == 1
-assert bind_command.index("_settings.Chests.Add(") < bind_command.index("SaveSettings();")
+assert bind_command.index("_state.Chests.Add(") < bind_command.index("SaveSettings();")
 assert "ItemCatalogue.LoadOrCreate(_catalogFile)" in runtime
 assert 'if (result.Status == ItemsStatus.NoInventory) break;' in runtime
 assert "continue;" in runtime.split('if (!result.Succeeded)', 1)[-1]

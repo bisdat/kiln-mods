@@ -1,10 +1,29 @@
-# Endless Chests (Kiln) — v0.6.7
+# Endless Chests (Kiln) — v0.6.8
 
 An independent C# implementation through the Kiln SDK, retaining the original Endless Chests group defaults (attributed to HipShot808) and adding dedicated weapon groups. It does **not** load or redistribute the Windows ShroudForge DLL or use undocumented native memory offsets.
 
+## Native settings in v0.6.8
+
+Open **Endless Chests → Settings** in Kiln while hosting. After the mod has loaded once, the launcher can also edit the profile’s server config offline. Dedicated server administrators use the server’s config directory. Changes apply live.
+
+| Setting | Default | Effect |
+|---|---|---|
+| Enabled | On | Run chest refills and automatic name processing |
+| Auto names | On | Recognise in-game chest labels |
+| Auto names groups only | Off | Restrict automatic recognition to enabled, prefixed catalogue groups |
+| Clear on rename | On | Permanently clear old contents on a recognised rename |
+| Auto empty | On | Repeatedly clear chests named Empty in unrestricted automatic mode |
+| Allow magic chests | On | Include Magic Chests in scans and nearby chest commands |
+| Recheck seconds | 4 | Scan interval, from 2 to 120 seconds |
+| Position tolerance meters | 0.75 | Manual binding lookup distance, from 0.25 to 2 metres |
+
+On first load in each profile, 0.6.8 imports the seven settings from the existing `chests.json` and the effective `AllowMagicChests` value from the INI. The profile’s `endless-chests-kiln-server.json` then owns these values. An existing native config takes precedence. Manual bindings stay in the host’s `kiln/data/endless-chests-kiln/chests.json` (or its configured data directory). Aliases and exclusions still come from `endless-chests.ini`.
+
+Gameplay testing passed with Endless Chests 0.6.8 and Streamlined Logistics 1.5.0.
+
 ## Group-only automatic recognition in v0.6.7
 
-For use alongside Streamlined Logistics, set `autoNames` and `autoNamesGroupsOnly` to `true` in your existing `chests.json`, then run `echest reload`. Rename an empty chest to an enabled catalogue group such as `-Blocks`, `-Melee Armor 1` or `-Arrows` to refill it. Group matching accepts mixed case and uses the embedded group even if an INI alias shares its name.
+For use alongside Streamlined Logistics, enable **Auto names** and **Auto names groups only** in the native settings. Rename an empty chest to an enabled catalogue group such as `-Blocks`, `-Melee Armor 1` or `-Arrows` to refill it. Group matching accepts mixed case and uses the embedded group even if an INI alias shares its name.
 
 Ordinary labels, individual items, aliases, IDs, disabled groups and `Empty` have no automatic effect in this mode. Renaming a group chest to an ignored name stops automatic work and preserves the remaining inventory. A transaction already submitted can finish. A manual binding keeps refilling across ignored renames. Renaming to an enabled group takes over the binding and follows `clearOnRename`.
 
@@ -174,27 +193,7 @@ No private string-store reads or Windows-client DLLs are required. The original 
 
 Tagged releases include the installable ZIP, standalone `endless-chests.catalogue.json` (reference), and `endless-chests.defaults.ini` (settings template).
 
-The active `chests.json` file (typically in `kiln/data/endless-chests-kiln/`) stores existing manual chest bindings and settings:
-
-```json
-{
-  "enabled": true,
-  "autoNames": true,
-  "autoNamesGroupsOnly": false,
-  "clearOnRename": true,
-  "autoEmpty": true,
-  "recheckSeconds": 4,
-  "positionToleranceMeters": 0.75,
-  "chests": []
-}
-```
-
-**Do not overwrite your existing `chests.json` with this example:** doing so would erase your manual binding list. Instead, edit individual options and use `echest reload` to apply them.
-
-- `autoNames=false`: disable the automatic game-name system (manual commands still work)
-- `autoNamesGroupsOnly=true` limits automatic recognition to enabled catalogue groups when `autoNames=true`. The default is `false`.
-- `clearOnRename=false`: recognised renames preserve existing items while changing the refill selection
-- `autoEmpty=false`: stop *repeated* Empty clears; with `clearOnRename=true`, a new rename to Empty still performs one clear
+Use `echest status` to check all eight effective settings and the number of bindings. Use `echest reload` after editing the INI or repairing binding data. A failed upgrade import pauses chest processing until the underlying file is repaired and reloaded.
 
 Gear level/rarity/perk upgrades and gem-level special items from ShroudForge are not implemented through normal Kiln Items transactions. Magic chest and dedicated server behaviours require further tests.
 
@@ -250,4 +249,4 @@ Local Linux build:
 KILN_RELEASE_TAG=v0.2.0-dev.32.9 bash scripts/build-compat.sh EndlessChests
 ```
 
-The output is `bin/Release/endless-chests-kiln-0.6.7.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).
+The output is `bin/Release/endless-chests-kiln-0.6.8.zip`. CI builds and uploads verification artifacts on the matching version tag. After authorisation, publish the verified ZIP and the standalone catalogue and settings from that tagged revision. Weapon-group acceptance is tracked in [issue #45](https://github.com/bisdat/kiln-mods/issues/45). Other gameplay parity checks are tracked in [issue #4](https://github.com/bisdat/kiln-mods/issues/4).

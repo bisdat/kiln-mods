@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(KilnApiDir)/lib/net10.0/Kiln.Api.dll" />
+    <Reference Include="$(KilnApiDir)/kiln/lib/*.dll" />
+    <Reference Include="$(KilnSdkDir)/bake/Kiln.TestKit.dll" />
+    <Reference Include="$(KilnSdkDir)/bake/Kiln.Host.dll" />
+    <Reference Include="$(KilnSdkDir)/bake/xunit*.dll" />
+    <Reference Include="$(KilnSdkDir)/bake/Microsoft.Bcl.AsyncInterfaces.dll" />
+  </ItemGroup>
+</Project>

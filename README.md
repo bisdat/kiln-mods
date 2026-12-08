@@ -20,11 +20,11 @@ Build with `bash scripts/build.sh` (requires git, .NET 10 and internet access), 
 
 See the mod README for limitations, installation, SDK pin and testing instructions.
 
-## Endless Chests (Kiln) — group-only automatic recognition v0.6.7
+## Endless Chests (Kiln) — native settings v0.6.8
 
 [User guide](EndlessChests/README.md) | [Canonical JSON item catalogue](EndlessChests/defaults/catalogue.json) | [Settings-only INI](EndlessChests/defaults/endless-chests.defaults.ini) | [Releases](https://github.com/bisdat/kiln-mods/releases) | [CI](.github/workflows/endless-chests.yml)
 
-Enable both `autoNames` and `autoNamesGroupsOnly` in `chests.json` to reserve automatic refills for enabled catalogue groups such as `-Blocks`. Gameplay testing passed with Streamlined Logistics 1.3.1. [Group-only setup](EndlessChests/README.md#group-only-automatic-recognition-in-v067)
+Enable **Auto names** and **Auto names groups only** in the mod’s native Kiln settings to reserve automatic refills for enabled catalogue groups such as `-Blocks`. Version 0.6.7 passed gameplay testing with Streamlined Logistics 1.3.1. Version 0.6.8 imports existing settings on first load. [Group-only setup](EndlessChests/README.md#group-only-automatic-recognition-in-v067)
 
 **Breaking change in v0.6.6.** All 230 group names now start with a hyphen, such as `-Blocks`. Update group chest names, manual bindings, alias targets and disabled group keys yourself. See the [upgrade instructions](EndlessChests/README.md#breaking-group-rename-in-v066).
 
