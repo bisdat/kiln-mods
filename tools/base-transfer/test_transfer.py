@@ -111,6 +111,24 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(result).hexdigest(),
                          'daabdaebc2487cf36241883f87ae8d6d87f02b9bc08528b18e35c2d3c93aee11')
 
+    @unittest.skipUnless(os.environ.get('CRISTAL_REPLAY_DIR'), 'requires private pre-transfer snapshots')
+    def test_select_manoir_from_resaved_two_altar_world(self):
+        folder = Path(os.environ['CRISTAL_REPLAY_DIR'])
+        source = (folder / 'world8.before.ksd').read_bytes()
+        target = (folder / 'world3.ksd').read_bytes()
+        result = tool.transfer(source, target, altar='77286987743148759a5a6addc21e8d19')
+        blocks = tool.read_world(result)
+        self.assertEqual(blocks['base00'], tool.section_block(target, 'base00'))
+        self.assertEqual(blocks['base01'], tool.section_block(source, 'base01'))
+        self.assertEqual(len(tool.zones_exact(result)), 2)
+        previous = tool.pieces(tool.section_block(target, 'snapping')).bases
+        added = tool.pieces(blocks['snapping']).bases[len(previous):]
+        self.assertEqual(sum(len(r['entries']) for r in added), 2314)
+        raw = tool.unpack_block(blocks['entity_chunk01'])[1]
+        filtered, count, _ = tool.EntityReader(raw).select(tool.zones_exact(result)[1])
+        self.assertEqual(filtered, raw)
+        self.assertEqual(count, 488)
+
     def test_append_before_game_consolidation(self):
         target = tool.transfer(self.second, self.first)
         before = tool.read_world(target)
@@ -132,6 +150,79 @@ class TransferTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'overlaps'):
             tool.transfer(fixture('Nearby', 3, 10), self.first)
 
+    def test_select_second_altar_in_shared_entity_cell_and_piece_region(self):
+        # Two altars in one game-written group. A chest in the second base has
+        # an inventory item whose bytes include a section signature.
+        blocks = tool.read_world(self.first)
+        terrain = tool.read_world(fixture('Other', 2, 64))['base00']
+        blocks['base01'] = terrain
+        first_guid, second_guid = blocks['base00'][14:30], terrain[14:30]
+        first_key, second_key = 0x1234567890123456, 0x7812345609876543
+        chest_key = 0x1122334455667788
+
+        def entity(x, body):
+            return struct.pack('<QIH', x * 8192, 0, 0x2000) + body
+
+        first_altar = entity(3, first_guid + bytes(1) + struct.pack('<Q', first_key))
+        second_altar = entity(68, second_guid + bytes(1) + struct.pack('<Q', second_key))
+        item = bytes(1) + tool.SECTION_ORDER_14[6] + bytes([2, 0, 0])
+        chest = entity(64, struct.pack('<HBQBB', 1, 8, chest_key, 0, 1) + item)
+        outside = entity(96, struct.pack('<HB', 0, 0))
+        decor = entity(95, struct.pack('<HBI', 1, 1, 27))
+        first_decor = entity(7, struct.pack('<HB', 0, 0))
+        templates = struct.pack('<H', 2) + b'A' * 16 + b'B' * 16 + bytes([14])
+
+        def container(groups):
+            raw = bytearray(templates)
+            for i, signature in enumerate(tool.SECTION_ORDER_14):
+                records = groups.get(i, [])
+                raw.extend(signature + struct.pack('<H', bool(records)))
+                if records:
+                    raw.extend(bytes(3) + struct.pack('<I', len(records)) + b''.join(records))
+            return tool.pack_block(block_header(3, 24), raw)
+
+        blocks['entity_chunk00'] = container({0: [first_altar, second_altar], 2: [chest],
+                                               13: [outside, decor, first_decor]})
+        names = [(first_key, 'First'), (second_key, 'Second'), (chest_key, 'Supplies')]
+        blocks['custom_strings'] = tool.build_custom_strings(block_header(4, 1), names)
+        piece = bytearray(20)
+        piece[12:15] = bytes([4, 1, 1])
+        piece[10] = 2
+        first_piece = bytes(piece)
+        piece[10] = 63  # crosses the selected base's minimum X
+        second_piece = bytes(piece)
+        snap = b'SBV2' + struct.pack('<HHHI', 1, 0, 0, 2) + first_piece + second_piece
+        blocks['snapping'] = tool.pack_block(block_header(5, 1), snap)
+        source = tool.encode_world(self.first[:48], blocks)
+        target = fixture('TEST', 3, 512)
+        expected = container({0: [second_altar], 2: [chest], 13: [decor]})
+        self.assertIn('base01 | Second | ' + second_guid.hex(), '\n'.join(tool.list_altars(source)))
+        with self.assertRaisesRegex(ValueError, 'Select a source base'):
+            tool.transfer(source, target)
+        with self.assertRaisesRegex(ValueError, 'Unknown or ambiguous'):
+            tool.transfer(source, target, altar='base02')
+        for selector in ('base01', second_guid.hex()):
+            result = tool.read_world(tool.transfer(source, target, altar=selector))
+            self.assertEqual(result['entity_chunk01'], expected)
+            self.assertEqual(result['base01'], terrain)
+            existing = tool.read_world(target)
+            for name in ('base00', 'entity_chunk00', 'world_knowledge', 'world_metadata'):
+                self.assertEqual(result[name], existing[name])
+            self.assertEqual(tool.pieces(result['snapping']).bases,
+                             tool.pieces(existing['snapping']).bases +
+                             [{'ox': 0, 'oz': 0, 'entries': [second_piece]}])
+            self.assertEqual(tool.parse_custom_strings(result['custom_strings'])[1], names[1:])
+
+        # The selected piece protrudes one voxel into a target ending at X=64.
+        with self.assertRaisesRegex(ValueError, 'extends into an existing target base'):
+            tool.transfer(source, fixture('Adjacent', 3, 32), altar='base01')
+
+        # Unsupported component flags must fail before publishing a candidate.
+        blocks['entity_chunk00'] = container({0: [first_altar, second_altar],
+                                               13: [entity(70, struct.pack('<HB', 1, 128))]})
+        with self.assertRaisesRegex(ValueError, 'Unsupported entity field mask'):
+            tool.transfer(tool.encode_world(source[:48], blocks), target, altar='base01')
+
     def test_discovery_and_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -148,6 +239,9 @@ class TransferTests(unittest.TestCase):
             def run(*args):
                 return subprocess.run([sys.executable, '-I', '-S', standalone, '--steam-root', root, *args],
                                       capture_output=True, text=True)
+            altars = run('altars', 'First')
+            self.assertEqual(altars.returncode, 0, altars.stderr)
+            self.assertIn('base00', altars.stdout)
             listing = run('list')
             self.assertEqual(listing.returncode, 0, listing.stderr)
             self.assertIn('New | Steam slot 3', listing.stdout)
@@ -157,7 +251,7 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(preview.returncode, 0, preview.stderr)
             self.assertIn('0 → 1 altars', preview.stdout)
             self.assertFalse(output.exists())
-            copied = run('copy', 'First', 'Local:1', output)
+            copied = run('copy', 'First', 'Local:1', output, '--altar', 'base00')
             self.assertEqual(copied.returncode, 0, copied.stderr)
             self.assertIn('base00', tool.read_world(output.read_bytes()))
             output.write_bytes(b'keep')
