@@ -1,9 +1,7 @@
 """Copy one Enshrouded base to a separate world save at its original coordinates."""
 
 import argparse
-import bisect
-from collections import Counter, deque
-import math
+from collections import Counter
 from compression import zstd
 from dataclasses import dataclass
 import os
@@ -13,7 +11,7 @@ import sys
 import tempfile
 
 
-# Entity boundary parsing and XXH3 routines adapted from release 1.0.0,
+# XXH3 routines adapted from release 1.0.0,
 # commit 7c13153f4fc818c4dbd36642ada61e916d2d9a6f.
 # MIT License
 #
@@ -270,228 +268,9 @@ def build_custom_strings(header, entries):
     return bytes(result)
 
 
-POSITION_UNITS_PER_METRE = 16384
 SECTION_ORDER_14 = [bytes.fromhex(value) for value in (
     'cf6194c0 7d6b8b34 18473db2 adef0770 30c9f486 2b21dfb0 67b265b2 '
     'c440638f 91d9f3d9 e9c572de e8562fd9 b05635d6 3268c58d 18a91d40').split()]
-
-
-def get_local(rec):
-    v = struct.unpack_from('<Q', rec, 0)[0]
-    return ((v & 0x1FFFFF) / POSITION_UNITS_PER_METRE, ((v >> 21) & 0x1FFFFF) / POSITION_UNITS_PER_METRE, (v >> 42) / POSITION_UNITS_PER_METRE)
-
-
-class EntityChunk:
-    """Find group and record boundaries in the game's 14-section entity container."""
-    def __init__(self, raw):
-        self.raw = raw
-        self.nt = struct.unpack_from('<H', raw, 0)[0]
-        self.templates = [raw[2 + 16 * k:18 + 16 * k] for k in range(self.nt)]
-        self.p0 = 2 + 16 * self.nt
-        self.nsec = raw[self.p0]
-        require(self.nsec == len(SECTION_ORDER_14), 'Expected 14 entity sections')
-        self.order = SECTION_ORDER_14
-        self.sections = self._parse()
-        self.groups = [g for sec in self.sections for g in sec['groups']]
-
-    def _is_rec(self, offset, special=False):
-        if offset + 17 > len(self.raw):
-            return False
-        scale, template = struct.unpack_from('<HH', self.raw, offset + 12)
-        if special:
-            return 0x1C00 <= scale <= 0x2400 and not self.raw[offset + 7] & 0x80
-        return 0x0400 <= scale <= 0x4000 and template < self.nt
-
-    def _parse(self):
-        d, end = self.raw, len(self.raw)
-        MAXLEN = 4096
-        heads, pos = [], self.p0 + 1
-        for k, hsh in enumerate(self.order):
-            h = d.find(hsh, pos) if k else pos
-            if h < 0 or (k == 0 and d[h:h + 4] != hsh):
-                raise ValueError(f'Missing entity section {hsh.hex()}')
-            heads.append((h, struct.unpack_from('<H', d, h + 4)[0]))
-            pos = h + 6
-        # Records have no length field. Identify candidate starts, then partition each group.
-        rec_ok = [o for o in range(self.p0, end - 17 + 1) if self._is_rec(o)]
-        base_cells = [tuple(d[heads[0][0] + 6:heads[0][0] + 9])]
-        if not heads[0][1]:
-            base_cells = [(0, 0, 0)]
-
-        def between(lst, lo, hi):
-            return lst[bisect.bisect_left(lst, lo):bisect.bisect_right(lst, hi)]
-
-        out = []
-        for si, (h, ng) in enumerate(heads):
-            r0 = h + 6
-            r1 = heads[si + 1][0] if si + 1 < len(heads) else end
-            special = si == 0
-            fixed16 = d[h:h + 4] == self.order[-1]
-            sec = {'hash': d[h:h + 4], 'groups': []}
-            if ng == 0:
-                if r0 != r1:
-                    raise ValueError(f'Empty entity section {sec["hash"].hex()} has {r1 - r0} trailing bytes')
-                out.append(sec)
-                continue
-            memo = {}
-            # Objects occur within 16 cells of an altar; the altar section itself has no such bound.
-            hdr = [o for o in range(r0, r1 - 22)
-                   if 1 <= struct.unpack_from('<I', d, o + 3)[0] <= (r1 - o - 7) // 17
-                   and (special or any(all(abs(d[o + k] - c[k]) <= 16 for k in range(3)) for c in base_cells))]
-
-            def group_at(pos, left):
-                if left == 0:
-                    return [] if pos == r1 else None
-                key = ('g', pos, left)
-                if key in memo:
-                    return memo[key]
-                memo[key] = None
-                if pos + 7 > r1:
-                    return None
-                n = struct.unpack_from('<I', d, pos + 3)[0]
-                if not 1 <= n <= (r1 - pos - 7) // 17 or (special and n > 8):
-                    return None
-                res = recs_at(pos + 7, n, left)
-                if res is not None:
-                    memo[key] = [(pos, n)] + res
-                return memo[key]
-
-            def recs_at(pos, n, left):
-                key = ('r', pos, n, left)
-                if key in memo:
-                    return memo[key]
-                memo[key] = None
-                if 17 * n > r1 - pos or not self._is_rec(pos, special):
-                    return None
-                hi = pos + 17 if (fixed16 and d[pos + 16] == 0) else min(r1, pos + MAXLEN)
-                if n > 1:
-                    cands = range(pos + 17, hi + 1) if special else between(rec_ok, pos + 17, hi)
-                elif left > 1:
-                    cands = between(hdr, pos + 17, hi)
-                else:
-                    cands = [r1] if r1 <= hi else []
-                for q in cands:
-                    sub = recs_at(q, n - 1, left) if n > 1 else group_at(q, left - 1)
-                    if sub is not None:
-                        memo[key] = sub
-                        break
-                return memo[key]
-
-            group_offsets = group_at(r0, ng)
-            if group_offsets is None:
-                raise ValueError(f'Cannot decode groups in entity section {sec["hash"].hex()}')
-            for gi, (o, n) in enumerate(group_offsets):
-                nxt = group_offsets[gi + 1][0] if gi + 1 < len(group_offsets) else r1
-                starts = self._base_split(o + 7, nxt, n) if special else self._best_split(o + 7, nxt, n, rec_ok, fixed16)
-                if starts is None:
-                    raise ValueError(f'Cannot decode records in group at offset {o}')
-                bounds = starts + [nxt]
-                sec['groups'].append({'off': o, 'cell': tuple(d[o:o + 3]), 'special': special,
-                                      'records': [d[a:b] for a, b in zip(bounds, bounds[1:])]})
-            out.append(sec)
-            if special and sec['groups']:
-                base_cells = [g['cell'] for g in sec['groups']]
-        return out
-
-    def _base_split(self, s, e, n):
-        if n == 1:
-            return [s]
-        raise ValueError('Multiple altars in the same cell are unsupported')
-
-    def _score(self, o, med=None):
-        d = self.raw
-        v = struct.unpack_from('<Q', d, o)[0]
-        sc = 0
-        if med is not None:
-            xm, ym, zm = med
-            dy = abs(((v >> 21) & 0x1FFFFF) / POSITION_UNITS_PER_METRE - ym)
-            sc += max(-40.0, 8 - 2 * dy)
-            dh = math.hypot((v & 0x1FFFFF) / POSITION_UNITS_PER_METRE - xm, (v >> 42) / POSITION_UNITS_PER_METRE - zm)
-            sc -= min(40.0, max(0.0, dh - 32) * 0.5)
-        f = (v & 0x1FFFFF, (v >> 21) & 0x1FFFFF, v >> 42)
-        if min(f) < 64:
-            sc -= 8
-        sc -= 10 * sum(1 for t in (f[0], f[2]) if t < 0.25 * POSITION_UNITS_PER_METRE)
-        scale = struct.unpack_from('<H', d, o + 12)[0]
-        if (scale >> 6) & 0x80:
-            sc += 4
-        if not 0x0C00 <= scale <= 0x3400:
-            sc -= 30
-        if not v >> 63:
-            sc += 2
-        if not v & 3:
-            sc += 1
-        return sc
-
-    def _best_split(self, s, e, n, rec_ok, fixed16=False):
-        """Score viable partitions twice, using the first pass to estimate group position."""
-        first = self._split_dp(s, e, n, rec_ok, None, fixed16)
-        if not first:
-            return None
-        loc = [get_local(self.raw[o:o + 8]) for o in first]
-        med = tuple(sorted(c[k] for c in loc)[len(loc) // 2] for k in range(3))
-        return self._split_dp(s, e, n, rec_ok, med, fixed16) or first
-
-    def _split_dp(self, s, e, n, rec_ok, med, fixed16=False):
-        """Find the highest-scoring sequence of record starts with a sliding maximum."""
-        d = self.raw
-        i0, i1 = bisect.bisect_left(rec_ok, s), bisect.bisect_left(rec_ok, e)
-        cand = rec_ok[i0:i1]
-        if not cand or cand[0] != s:
-            return None
-        NEG = float('-inf')
-        m = len(cand)
-        pos = cand + [e]
-        idx = {o: j for j, o in enumerate(pos)}
-        sc = [self._score(o, med) for o in cand]
-        zero = [d[o + 16] == 0 for o in cand]
-        exact16 = [idx.get(o + 17) for o in cand]
-        only16 = [fixed16 and z for z in zero]
-        prev = [NEG] * (m + 1)
-        prev[m] = 0
-        nxt = []
-        for k in range(1, n + 1):
-            cur = [NEG] * (m + 1)
-            nk = [None] * (m + 1)
-            dq = deque()
-            add = m
-            for j in range(m - 1, -1, -1):
-                o = pos[j]
-                lo, hi = o + 17, o + 2048
-                while add > j and pos[add] >= lo:
-                    v = prev[add]
-                    if v > NEG:
-                        while dq and prev[dq[-1]] <= v:
-                            dq.pop()
-                        dq.append(add)
-                    add -= 1
-                while dq and pos[dq[0]] > hi:
-                    dq.popleft()
-                ex = exact16[j]
-                if only16[j]:
-                    if ex is not None and prev[ex] > NEG:
-                        cur[j], nk[j] = sc[j] + prev[ex], ex
-                    continue
-                if not dq:
-                    continue
-                best_i = dq[0]
-                if zero[j]:
-                    w = prev[best_i] - (0 if best_i == ex else 3)
-                    if ex is not None and prev[ex] > NEG and prev[ex] >= w:
-                        cur[j], nk[j] = sc[j] + prev[ex], ex
-                    else:
-                        cur[j], nk[j] = sc[j] + w, best_i
-                else:
-                    cur[j], nk[j] = sc[j] + prev[best_i], best_i
-            nxt.append(nk)
-            prev = cur
-        if prev[0] == NEG:
-            return None
-        out, j = [], 0
-        for k in range(n, 0, -1):
-            out.append(pos[j])
-            j = nxt[k - 1][j]
-        return out
 
 
 def read_world(data):
@@ -505,8 +284,6 @@ def read_world(data):
         require(xxh3_64(block) & 0xffffffff == checksum, f'Checksum mismatch: {name}')
         blocks[name] = block
     require('world_metadata' in blocks, 'Expected a world save')
-    require(not any(n.startswith('entity_chunk') and n != 'entity_chunk00' for n in blocks),
-            'Multiple entity containers are unsupported')
     return blocks
 
 
@@ -530,51 +307,37 @@ def encode_world(header, blocks):
     return result
 
 
-def merge_entities(source, target, source_zone, target_zones):
-    source_head, source_raw = unpack_block(source)
-    head, target_raw = unpack_block(target)
-    require(head == source_head, 'Entity block versions differ')
-    incoming = EntityChunk(source_raw)
-    existing = EntityChunk(target_raw)
-    require(incoming.order == existing.order,
-            'Expected matching 14-section entity containers')
-    for container, zones in ((incoming, [source_zone]), (existing, target_zones)):
-        altars = [r[14:30] for g in container.sections[0]['groups'] for r in g['records']]
-        require(sorted(altars) == sorted(z.guid for z in zones), 'Altar IDs and terrain zones disagree')
-    if not existing.groups:
-        return source, verify_entities(source, incoming, existing)
-
-    templates = list(existing.templates)
-    for template in incoming.templates:
-        if template not in templates:
-            templates.append(template)
-    indices = [templates.index(t) for t in incoming.templates]
-    result = bytearray(struct.pack('<H', len(templates)) + b''.join(templates) + bytes([existing.nsec]))
-    cursor = existing.p0 + 1
-    for i, section in enumerate(incoming.sections):
-        signature = section['hash']
-        require(target_raw[cursor:cursor + 4] == signature, 'Unexpected entity section order')
-        end = len(target_raw)
-        if i + 1 < incoming.nsec:
-            following = incoming.order[i + 1]
-            require(target_raw.count(following, cursor + 6) == 1, 'Ambiguous entity section boundary')
-            end = target_raw.index(following, cursor + 6)
-        groups = section['groups']
-        count = struct.unpack_from('<H', target_raw, cursor + 4)[0]
-        result.extend(signature + struct.pack('<H', count + len(groups)))
-        # Preserve existing records exactly, including fields unknown to the parser.
-        result.extend(target_raw[cursor + 6:end])
-        cursor = end
-        for group in groups:
-            result.extend(bytes(group['cell']) + struct.pack('<I', len(group['records'])))
-            for record in group['records']:
-                raw = record
-                if not group['special']:
-                    old = struct.unpack_from('<H', raw, 14)[0]
-                    raw = raw[:14] + struct.pack('<H', indices[old]) + raw[16:]
-                result.extend(raw)
-    merged = pack_block(head, result)
-    return merged, verify_entities(merged, incoming, existing)
+def entity_containers(blocks, zones):
+    """Validate the altar table; keep every compressed container in its own template namespace."""
+    names = sorted(name for name in blocks if name.startswith('entity_chunk'))
+    require(names and names == [f'entity_chunk{i:02d}' for i in range(len(names))],
+            'Missing or nonconsecutive entity containers')
+    altar_ids = []
+    containers = []
+    all_empty = True
+    empty_sections = b''.join(signature + bytes(2) for signature in SECTION_ORDER_14)
+    for name in names:
+        block = blocks[name]
+        _, raw = unpack_block(block)
+        templates = struct.unpack_from('<H', raw)[0]
+        offset = 2 + 16 * templates
+        require(raw[offset:offset + 5] == bytes([len(SECTION_ORDER_14)]) + SECTION_ORDER_14[0],
+                f'Unsupported entity format in {name}')
+        offset += 1
+        all_empty = all_empty and raw[offset:] == empty_sections
+        groups = struct.unpack_from('<H', raw, offset + 4)[0]
+        offset += 6
+        for _ in range(groups):
+            count = struct.unpack_from('<I', raw, offset + 3)[0]
+            offset += 7
+            require(count > 0 and offset + 39 * count <= len(raw), 'Invalid altar record count')
+            for _ in range(count):
+                altar_ids.append(raw[offset + 14:offset + 30])
+                offset += 39
+        require(raw[offset:offset + 4] == SECTION_ORDER_14[1], 'Unexpected altar record layout')
+        containers.append(block)
+    require(sorted(altar_ids) == sorted(zone.guid for zone in zones), 'Altar IDs and terrain zones disagree')
+    return containers, all_empty
 
 
 def merge_pieces(source, target):
@@ -592,50 +355,14 @@ def merge_pieces(source, target):
     return pack_block(head, existing.serialize())
 
 
-def verify_entities(block, incoming, existing):
-    """Walk output bytes using the original record lengths and template identities."""
-    _, raw = unpack_block(block)
-    count = struct.unpack_from('<H', raw)[0]
-    templates = [raw[2 + i * 16:18 + i * 16] for i in range(count)]
-    cursor = 2 + 16 * count
-    require(raw[cursor] == incoming.nsec, 'Output entity section count differs')
-    cursor += 1
-    checked = 0
-    for i, signature in enumerate(incoming.order):
-        groups = [(container, group) for container in (existing, incoming)
-                  for group in container.sections[i]['groups']]
-        require(raw[cursor:cursor + 6] == signature + struct.pack('<H', len(groups)),
-                'Output entity section or group count differs')
-        cursor += 6
-        for container, group in groups:
-            header = bytes(group['cell']) + struct.pack('<I', len(group['records']))
-            require(raw[cursor:cursor + 7] == header, 'Output entity cell or record count differs')
-            cursor += 7
-            for record in group['records']:
-                before = record
-                after = raw[cursor:cursor + len(before)]
-                cursor += len(before)
-                if group['special'] or container is existing:
-                    require(after == before, 'Existing entity or altar changed')
-                else:
-                    old = struct.unpack_from('<H', before, 14)[0]
-                    new = struct.unpack_from('<H', after, 14)[0]
-                    require(before[:14] == after[:14] and before[16:] == after[16:] and
-                            new < count and templates[new] == container.templates[old],
-                            'Transferred entity data or template identity changed')
-                    checked += 1
-    require(cursor == len(raw), 'Unexpected trailing entity bytes')
-    if existing.groups:
-        require(templates[:existing.nt] == existing.templates, 'Existing template identities changed')
-    return checked
-
-
 def pieces(block):
     return Snapping(unpack_block(block)[1])
 
 
-def verify_transfer(result, incoming, existing, zone, targets, new_slot):
+def verify_transfer(result, incoming, existing, zone, targets, new_slot, containers):
     output = read_world(result)
+    actual = [output[name] for name in sorted(output) if name.startswith('entity_chunk')]
+    require(actual == containers, 'Entity container bytes or ordering changed')
     require(output[new_slot] == incoming[zone.name], 'Source terrain, bounds or altar ID changed')
     for old in targets:
         require(output[old.name] == existing[old.name], f'Existing terrain changed: {old.name}')
@@ -720,15 +447,24 @@ def transfer(source, target, report=None):
     require(names == [f'base{i:02d}' for i in range(len(names))], 'Unsupported base slot layout')
     new_slot = f'base{len(names):02d}'
     require(new_slot not in existing, 'Base slot already occupied')
+    source_entities, _ = entity_containers(incoming, zones)
+    target_entities, empty_target = entity_containers(existing, targets)
+    entity_header = target_entities[0][:14]
+    require(all(block[:14] == entity_header for block in target_entities + source_entities),
+            'Entity block versions differ')
+    combined = source_entities if empty_target else target_entities + source_entities
+    require(len(combined) <= 100, 'No free two-digit entity container slot')
     blocks = {}
     for name, block in existing.items():
         if name == 'entity_chunk00':
             blocks[new_slot] = incoming[zone.name]
+            for index, container in enumerate(combined):
+                blocks[f'entity_chunk{index:02d}'] = container
+        if name.startswith('entity_chunk'):
+            continue
         if name == 'weather' and 'custom_strings' in incoming and 'custom_strings' not in existing:
             blocks['custom_strings'] = incoming['custom_strings']
         blocks[name] = block
-    blocks['entity_chunk00'], checked = merge_entities(
-        incoming['entity_chunk00'], existing['entity_chunk00'], zone, targets)
     blocks['snapping'] = merge_pieces(incoming['snapping'], existing['snapping'])
     if not targets:
         misc = existing['miscellaneous']
@@ -748,12 +484,12 @@ def transfer(source, target, report=None):
             blocks['custom_strings'] = build_custom_strings(head, merged.items())
     result = encode_world(target[:48], blocks)
     require(result[12:40] == target[12:40], 'Target world identity header changed')
-    previous, total, changed = verify_transfer(result, incoming, existing, zone, targets, new_slot)
+    previous, total, changed = verify_transfer(result, incoming, existing, zone, targets, new_slot, combined)
     if report is not None:
         report.extend([
             f'Verified {len(targets)} → {len(targets)+1} altars; {previous} → {total} building pieces.',
             f'Added {new_slot}, ID {zone.guid.hex()}, at voxel bounds {zone.mn} to {zone.mx}.',
-            f'Source terrain and altar matched; {checked} non-altar entity template IDs verified.',
+            f'Source terrain and altar matched. Verified {len(combined)} intact entity container(s).',
             'Existing bases, target world identity and saved quest knowledge matched.',
             'Added or changed sections: ' + ', '.join(changed),
         ])
@@ -773,7 +509,6 @@ def main():
         if action == 'copy':
             command.add_argument('output', type=Path, help='new output file')
     args = parser.parse_args()
-    sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
     try:
         entries = []
         if args.command == 'list' or not all(Path(value).expanduser().is_file()
