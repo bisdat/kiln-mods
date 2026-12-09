@@ -22,11 +22,11 @@ Use a saved name, a one-based slot such as `Local:9` or `Steam:6`, or a file pat
 
 The tool copies the source altar, terrain, building pieces, custom names and all source entity records, including those outside the altar boundary. It retains the target world identity, existing bases, saved quest knowledge and persistent chunk data.
 
-Supported saves use the SV2C world format, v6 terrain and the 14-section entity format. The source must have one base. Duplicate altars, overlapping terrain bounds, shared building-piece regions and conflicting custom name IDs stop the transfer. For additive transfers, entity record boundaries are inferred. File verification checks payloads and template identities against the input saves. Gameplay acceptance requires loading and reloading the result.
+Supported saves use the SV2C world format, v6 terrain and the 14-section entity format. The source must have one base. Duplicate altars, overlapping terrain bounds, shared building-piece regions and conflicting custom name IDs stop the transfer. For additive transfers, each source entity container is appended in a separate numbered section. An empty target can use its first section for the incoming container. Verification compares the complete compressed containers byte-for-byte, preserving their template tables and object records. The game may consolidate sections on its next save. Gameplay acceptance requires loading and reloading the result.
 
 ## Tests
 
-Run `python3.14 -m unittest -v test_transfer` from this directory. To replay an accepted transfer, use the original source and pre-transfer target snapshots:
+Run `python3.14 -m unittest -v test_transfer` from this directory. With the original Cristal Oscuro snapshots available, set `CRISTAL_REPLAY_DIR` to the directory containing `world3.ksd` and `world8.before.ksd` to include the gameplay-accepted output digest check. To replay an accepted transfer, use the original source and pre-transfer target snapshots:
 
 ```sh
 python3.14 transfer.py copy source.ksd target-before.ksd replay.ksd

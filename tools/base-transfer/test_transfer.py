@@ -1,4 +1,6 @@
 """Offline regression tests for the single-file transfer CLI."""
+import hashlib
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -65,28 +67,64 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(output['entity_chunk00'], tool.read_world(self.first)['entity_chunk00'])
         self.assertEqual(output['world_knowledge'], tool.read_world(self.empty)['world_knowledge'])
 
-    def test_addition_preserves_bases_and_resolves_template(self):
+    def test_cristal_oscuro_added_to_resaved_two_base_test(self):
+        # Model a game resave: both existing altars are in chunk00. The incoming
+        # container uses its own template zero and carries variable-length records.
+        target = tool.transfer(self.second, self.first)
+        blocks = tool.read_world(target)
+        head, raw = tool.unpack_block(blocks['entity_chunk00'])
+        cursor = raw.index(tool.SECTION_ORDER_14[0]) + 4
+        second_raw = tool.unpack_block(blocks.pop('entity_chunk01'))[1]
+        group_start = second_raw.index(tool.SECTION_ORDER_14[0]) + 6
+        group_end = second_raw.index(tool.SECTION_ORDER_14[1], group_start)
+        end = raw.index(tool.SECTION_ORDER_14[1], cursor)
+        consolidated = (raw[:cursor] + struct.pack('<H', 2) + raw[cursor+2:end]
+                        + second_raw[group_start:group_end] + raw[end:])
+        blocks['entity_chunk00'] = tool.pack_block(head, consolidated)
+        target = tool.encode_world(target[:48], blocks)
+        source = fixture('Cristal Oscuro', 3, 512)
+        incoming = tool.read_world(source)
+        head, raw = tool.unpack_block(incoming['entity_chunk00'])
+        incoming['entity_chunk00'] = tool.pack_block(head, raw[:-1] + bytes.fromhex('0102030405'))
+        source = tool.encode_world(source[:48], incoming)
+
         report = []
-        output = tool.read_world(tool.transfer(self.second, self.first, report))
-        self.assertEqual(output['base00'], tool.read_world(self.first)['base00'])
-        self.assertEqual(output['base01'], tool.read_world(self.second)['base00'])
-        chunk = tool.EntityChunk(tool.unpack_block(output['entity_chunk00'])[1])
-        record = chunk.sections[-1]['groups'][-1]['records'][0]
-        self.assertEqual(chunk.templates[struct.unpack_from('<H', record, 14)[0]], bytes([42]) * 16)
-        self.assertIn('1 → 2 building pieces', report[0])
+        result = tool.read_world(tool.transfer(source, target, report))
+        self.assertEqual(result['entity_chunk00'], blocks['entity_chunk00'])
+        self.assertEqual(result['entity_chunk01'], incoming['entity_chunk00'])
+        self.assertEqual(result['base02'], incoming['base00'])
+        for name in ('base00', 'base01', 'world_metadata', 'world_knowledge'):
+            self.assertEqual(result[name], blocks[name])
+        self.assertIn('2 → 3 altars', report[0])
+        self.assertIn('2 → 3 building pieces', report[0])
 
-    def test_rejects_wrong_remapped_identity(self):
-        def chunk(data):
-            block = tool.read_world(data)['entity_chunk00']
-            return tool.EntityChunk(tool.unpack_block(block)[1])
+    @unittest.skipUnless(os.environ.get('CRISTAL_REPLAY_DIR'), 'requires private pre-transfer snapshots')
+    def test_accepted_cristal_save_digest(self):
+        folder = Path(os.environ['CRISTAL_REPLAY_DIR'])
+        source = (folder / 'world3.ksd').read_bytes()
+        target = (folder / 'world8.before.ksd').read_bytes()
+        self.assertEqual(hashlib.sha256(source).hexdigest(),
+                         '3169361f4ecf04c2002be93bdc4ee2eadebc4d2e83faf0fc4bb5aedb581f1ba4')
+        self.assertEqual(hashlib.sha256(target).hexdigest(),
+                         'f253c1fa314767e31d6f7cf623159b7b8d9d1e8e1f7724d05b3fbe7a4e56a6f6')
+        result = tool.transfer(source, target)
+        self.assertEqual(hashlib.sha256(result).hexdigest(),
+                         'daabdaebc2487cf36241883f87ae8d6d87f02b9bc08528b18e35c2d3c93aee11')
 
-        merged = tool.read_world(tool.transfer(self.second, self.first))['entity_chunk00']
-        head, raw = tool.unpack_block(merged)
-        # Fixture's final entity uses the incoming template at index one.
-        self.assertEqual(raw[-3:], b'\x01\x00\x00')
-        damaged = tool.pack_block(head, raw[:-3] + bytes(3))
-        with self.assertRaisesRegex(ValueError, 'template identity'):
-            tool.verify_entities(damaged, chunk(self.second), chunk(self.first))
+    def test_append_before_game_consolidation(self):
+        target = tool.transfer(self.second, self.first)
+        before = tool.read_world(target)
+        source = fixture('Third', 3, 512)
+        result = tool.read_world(tool.transfer(source, target))
+        for name in ('entity_chunk00', 'entity_chunk01'):
+            self.assertEqual(result[name], before[name])
+        self.assertEqual(result['entity_chunk02'], tool.read_world(source)['entity_chunk00'])
+
+    def test_rejects_unmatched_altar(self):
+        blocks = tool.read_world(self.first)
+        blocks['entity_chunk00'] = tool.read_world(self.second)['entity_chunk00']
+        with self.assertRaisesRegex(ValueError, 'Altar IDs'):
+            tool.transfer(tool.encode_world(self.first[:48], blocks), self.empty)
 
     def test_duplicate_and_overlap(self):
         with self.assertRaisesRegex(ValueError, 'already contains'):
