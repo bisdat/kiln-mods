@@ -209,7 +209,7 @@ def zones_exact(data):
             require(length >= 59, f'Incomplete base block: {name}')
             low = struct.unpack_from('<3i', data, offset + 30)
             high = struct.unpack_from('<3i', data, offset + 42)
-            zones.append(Zone(name, data[offset + 14:offset + 30], low, high, data[offset + 58]))
+            zones.append(Zone(name, bytes(data[offset + 14:offset + 30]), low, high, data[offset + 58]))
     return zones
 
 
@@ -307,7 +307,7 @@ def encode_world(header, blocks):
     return result
 
 
-def entity_containers(blocks, zones):
+def entity_containers(blocks, zones, altar_names=None):
     """Validate the altar table; keep every compressed container in its own template namespace."""
     names = sorted(name for name in blocks if name.startswith('entity_chunk'))
     require(names and names == [f'entity_chunk{i:02d}' for i in range(len(names))],
@@ -332,12 +332,240 @@ def entity_containers(blocks, zones):
             offset += 7
             require(count > 0 and offset + 39 * count <= len(raw), 'Invalid altar record count')
             for _ in range(count):
-                altar_ids.append(raw[offset + 14:offset + 30])
+                guid = raw[offset + 14:offset + 30]
+                altar_ids.append(guid)
+                if altar_names is not None:
+                    altar_names[guid] = struct.unpack_from('<Q', raw, offset + 31)[0]
                 offset += 39
         require(raw[offset:offset + 4] == SECTION_ORDER_14[1], 'Unexpected altar record layout')
         containers.append(block)
     require(sorted(altar_ids) == sorted(zone.guid for zone in zones), 'Altar IDs and terrain zones disagree')
     return containers, all_empty
+
+
+class EntityReader:
+    """Read v24 component lengths, retaining the original bytes and template indices."""
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.pos = 0
+        self.name_id = None
+
+    def take(self, size):
+        end = self.pos + size
+        require(end <= len(self.raw), 'Truncated entity container')
+        data = self.raw[self.pos:end]
+        self.pos = end
+        return data
+
+    def number(self, size=1):
+        return int.from_bytes(self.take(size), 'little')
+
+    def fields(self, flags, widths):
+        require(flags < 1 << len(widths), f'Unsupported entity field mask {flags:#x}')
+        self.take(sum(width for bit, width in enumerate(widths) if flags & (1 << bit)))
+
+    def inventory(self):
+        for _ in range(self.number()):
+            self.item()
+
+    def item(self):
+        self.take(7)  # slot, item type, quantity
+        self.fields(self.number(), (1, 8, 8, 4, 2, 5))
+
+    def connections(self):
+        count = self.number()
+        require(1 <= count <= 8, 'Invalid entity connection count')
+        self.take(10 * count)
+
+    def components(self, section):
+        if section == 1:
+            self.take(1)
+            flags = self.number()
+            require(flags < 8, 'Unsupported extended survivor state')
+            self.fields(flags & 1, (4,))
+            if flags & 2:
+                self.take(1)
+                self.inventory()
+            if flags & 4:
+                self.take(37)
+        elif section == 2:
+            flags = self.number()
+            self.fields(flags & 7, (4, 0, 1))
+            if flags & 8:
+                self.name_id = self.number(8)
+            self.fields(flags >> 4, (1,))
+            self.take(1)
+            self.inventory()
+        elif section == 3:
+            if self.number():
+                self.take(4)
+            if self.number():
+                self.take(8)
+            self.take(5)
+            for recipe_list in range(2):
+                count = self.number()
+                require(count <= 4, 'Invalid station recipe count')
+                self.take(count * 5)
+                if recipe_list == 0:
+                    self.take(4)
+            self.take(19)
+            self.inventory()
+        elif section in (4, 5):
+            flags = self.number()
+            if section == 5:
+                require(flags < 64, 'Unsupported equipment state')
+                for _ in range((flags & 31).bit_count()):
+                    self.item()
+                flags >>= 5
+            require(flags < 2, 'Unsupported mannequin state')
+            if flags:
+                self.fields(self.number(), (1, 0, 0, 0, 0))
+                self.take(12)
+        elif section == 6:
+            flags = self.number()
+            # Creature state fields.
+            self.fields(flags, (8, 1, 1, 1))
+        elif section == 7:
+            if self.number():
+                self.take(4)
+            self.name_id = self.number(8)
+        elif section == 8:
+            self.take(1)
+            flags = self.number(2)
+            self.fields(flags & 1, (4,))
+            if flags & 2:
+                self.take(5)
+            if flags & 4:
+                self.connections()
+            if flags & 8:
+                self.name_id = self.number(8)
+            self.fields((flags >> 4) & 3, (1, 4))
+            if flags & 64:
+                kind = self.number()
+                require(kind <= 2, 'Unsupported light state')
+                self.take((8, 16, 4)[kind])
+            self.fields(flags >> 7, (13, 5, 4))
+        elif section == 9:
+            self.take(8)
+            self.fields(self.number(), (1, 1))
+        elif section == 10:
+            self.take(9)
+            self.inventory()
+        elif section == 11:
+            flags = self.number()
+            self.fields(flags & 7, (8, 4, 1))
+            if flags & 8:
+                self.name_id = self.number(8)
+            require(flags < 32, 'Unsupported extended entity state')
+            if flags & 16:
+                self.take(5)
+        elif section == 12:
+            self.take(1)
+            self.fields(self.number(), (4, 9))
+        elif section == 13:
+            flags = self.number()
+            self.fields(flags & 1, (4,))
+            if flags & 2:
+                self.connections()
+            self.fields(flags >> 2, (1, 4, 4))
+        else:
+            raise ValueError(f'Unsupported populated entity section {section}')
+
+    def select(self, zone):
+        templates = self.number(2)
+        self.take(16 * templates)
+        require(self.number() == len(SECTION_ORDER_14), 'Expected 14 entity sections')
+        result = bytearray(self.raw[:self.pos])
+        selected_count = 0
+        name_ids = set()
+        for index, signature in enumerate(SECTION_ORDER_14):
+            require(self.take(4) == signature, f'Unexpected entity section {index}')
+            groups = []
+            for _ in range(self.number(2)):
+                cell = self.take(3)
+                count = self.number(4)
+                require(count > 0, 'Empty entity group')
+                records = []
+                for _ in range(count):
+                    self.name_id = None
+                    start = self.pos
+                    packed = self.number(8)
+                    self.take(6)  # rotation and scale
+                    if index == 0:
+                        keep = self.take(16) == zone.guid
+                        self.take(1)
+                        self.name_id = self.number(8)
+                    else:
+                        require(self.number(2) < templates, f'Invalid template in section {index}')
+                        self.components(index)
+                        position = tuple(cell[k] * 256 + ((packed >> (21*k)) & 0x1fffff) // 8192
+                                         for k in range(3))
+                        keep = all(lo <= p < hi for lo, p, hi in zip(zone.mn, position, zone.mx))
+                    if keep:
+                        if self.name_id is not None:
+                            name_ids.add(self.name_id)
+                        records.append(self.raw[start:self.pos])
+                if records:
+                    groups.append(cell + struct.pack('<I', len(records)) + b''.join(records))
+                    selected_count += len(records)
+            result.extend(signature + struct.pack('<H', len(groups)) + b''.join(groups))
+        require(self.pos == len(self.raw), 'Trailing entity data')
+        return result, selected_count, name_ids
+
+
+def intersects(low, high, zone):
+    return all(a < d and c < b for a, b, c, d in zip(low, high, zone.mn, zone.mx))
+
+
+def select_pieces(block, zone, others, targets):
+    header, raw = unpack_block(block)
+    snapping = Snapping(raw)
+    selected = []
+    for region in snapping.bases:
+        rows = []
+        for row in region['entries']:
+            low = (region['ox'] * 128 + row[10], int.from_bytes(row[8:10], 'little'),
+                   region['oz'] * 128 + row[11])
+            high = tuple(x + size for x, size in zip(low, row[12:15]))
+            require(all(a < b for a, b in zip(low, high)), 'Invalid building-piece dimensions')
+            if intersects(low, high, zone):
+                require(not any(intersects(low, high, other) for other in others),
+                        'Building piece spans two source bases')
+                require(not any(intersects(low, high, target) for target in targets),
+                        'Building piece extends into an existing target base')
+                rows.append(row)
+        if rows:
+            selected.append({**region, 'entries': rows})
+    snapping.bases = selected
+    snapping.tail = b''  # Unused buffer after the counted SBV2 regions
+    return pack_block(header, snapping.serialize())
+
+
+def select_source(incoming, containers, zone, others, targets):
+    require(all(z.version == 6 and all(a < b for a, b in zip(z.mn, z.mx))
+                for z in [zone, *others]), 'Invalid or unsupported source base bounds')
+    require(not any(intersects(zone.mn, zone.mx, other) for other in others),
+            'Selected base overlaps another source base')
+    incoming['snapping'] = select_pieces(incoming['snapping'], zone, others, targets)
+    selected = []
+    names = {}
+    if 'custom_strings' in incoming:
+        name_header, entries = parse_custom_strings(incoming.pop('custom_strings'))
+        names = dict(entries)
+    referenced = set()
+    for container in containers:
+        header, raw = unpack_block(container)
+        require(int.from_bytes(header[10:14], 'little') == 24, 'Selection requires v24 entities')
+        payload, count, name_ids = EntityReader(raw).select(zone)
+        if count:
+            selected.append(pack_block(header, payload))
+            referenced.update(names.keys() & name_ids)
+    if referenced:
+        incoming['custom_strings'] = build_custom_strings(
+            name_header, [(k, v) for k, v in names.items() if k in referenced])
+    entity_containers({f'entity_chunk{i:02d}': b for i, b in enumerate(selected)}, [zone])
+    return selected
 
 
 def merge_pieces(source, target):
@@ -431,11 +659,28 @@ def describe(data):
         '; ' + ', '.join(sizes) if sizes else '')
 
 
-def transfer(source, target, report=None):
+def list_altars(source):
+    blocks = read_world(source)
+    zones = zones_exact(source)
+    name_ids = {}
+    entity_containers(blocks, zones, name_ids)
+    names = dict(parse_custom_strings(blocks['custom_strings'])[1]) if 'custom_strings' in blocks else {}
+    for zone in zones:
+        name = names.get(name_ids[zone.guid], 'Unnamed altar')
+        yield f'{zone.name} | {name} | {zone.guid.hex()} | voxel bounds {zone.mn} to {zone.mx}'
+
+
+def transfer(source, target, report=None, *, altar=None):
     incoming, existing = read_world(source), read_world(target)
     zones = zones_exact(source)
-    require(len(zones) == 1, 'Source must contain exactly one altar/base')
-    zone = zones[0]
+    require(zones, 'Source contains no altars')
+    if altar is None:
+        require(len(zones) == 1, 'Select a source base with --altar (use altars SOURCE to list them)')
+        zone = zones[0]
+    else:
+        matches = [z for z in zones if altar.casefold() in (z.name.casefold(), z.guid.hex())]
+        require(len(matches) == 1, f'Unknown or ambiguous source altar: {altar}')
+        zone = matches[0]
     targets = zones_exact(target)
     require(zone.version == 6 and all(z.version == 6 for z in targets), 'Expected v6 base zones')
     for other in targets:
@@ -448,6 +693,8 @@ def transfer(source, target, report=None):
     new_slot = f'base{len(names):02d}'
     require(new_slot not in existing, 'Base slot already occupied')
     source_entities, _ = entity_containers(incoming, zones)
+    if altar is not None:
+        source_entities = select_source(incoming, source_entities, zone, [z for z in zones if z != zone], targets)
     target_entities, empty_target = entity_containers(existing, targets)
     entity_header = target_entities[0][:14]
     require(all(block[:14] == entity_header for block in target_entities + source_entities),
@@ -489,7 +736,7 @@ def transfer(source, target, report=None):
         report.extend([
             f'Verified {len(targets)} → {len(targets)+1} altars; {previous} → {total} building pieces.',
             f'Added {new_slot}, ID {zone.guid.hex()}, at voxel bounds {zone.mn} to {zone.mx}.',
-            f'Source terrain and altar matched. Verified {len(combined)} intact entity container(s).',
+            f'Source terrain and altar matched. Verified {len(combined)} output entity container(s).',
             'Existing bases, target world identity and saved quest knowledge matched.',
             'Added or changed sections: ' + ', '.join(changed),
         ])
@@ -502,17 +749,20 @@ def main():
                         help='Steam installation directory for world discovery')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='list saved worlds and slots')
+    altars = commands.add_parser('altars', help='list source altar selectors, names and bounds')
+    altars.add_argument('source', help='world name, slot or file path')
     for action, help_text in [('preview', 'verify a transfer in memory'), ('copy', 'write a new world file')]:
         command = commands.add_parser(action, help=help_text)
         command.add_argument('source', help='world name, slot or file path')
         command.add_argument('target', help='world name, slot or file path')
+        command.add_argument('--altar', help='copy the base at this source base slot or full altar ID')
         if action == 'copy':
             command.add_argument('output', type=Path, help='new output file')
     args = parser.parse_args()
     try:
         entries = []
-        if args.command == 'list' or not all(Path(value).expanduser().is_file()
-                                             for value in (args.source, args.target)):
+        selectors = [getattr(args, key) for key in ('source', 'target') if hasattr(args, key)]
+        if args.command == 'list' or any(not Path(s).expanduser().is_file() for s in selectors):
             entries = catalog(args.steam_root.expanduser().resolve())
         if args.command == 'list':
             for item in entries:
@@ -521,6 +771,10 @@ def main():
                 except (ValueError, OSError, KeyError, IndexError, struct.error) as exc:
                     details = f'Cannot inspect base data: {exc}'
                 print(label(item), '|', details)
+            return
+        if args.command == 'altars':
+            source = resolve_world(args.source, entries).read_bytes()
+            print('\n'.join(list_altars(source)) or 'No altars in source world.')
             return
         if args.command == 'copy' and args.output.exists():
             raise FileExistsError(f'Output already exists: {args.output}')
@@ -533,7 +787,7 @@ def main():
             print(f'{role}: {title} | {describe(data)}', flush=True)
             inputs.append(data)
         report = []
-        result = transfer(*inputs, report=report)
+        result = transfer(*inputs, report=report, altar=args.altar)
         if args.command == 'preview':
             print('Preview verified in memory. No output written.')
         else:
