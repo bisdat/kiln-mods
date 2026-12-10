@@ -1,0 +1,49 @@
+name: Package Cross-Base Magic Storage
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'CrossBaseMagicStorage/**'
+      - 'tests/cross-base-magic-storage/**'
+      - 'scripts/build.sh'
+      - 'scripts/build-compat.*'
+      - 'scripts/resolve-kiln-release.py'
+      - '.github/workflows/cross-base-magic-storage.yml'
+  pull_request:
+    paths:
+      - 'CrossBaseMagicStorage/**'
+      - 'tests/cross-base-magic-storage/**'
+      - 'scripts/build.sh'
+      - 'scripts/build-compat.*'
+      - 'scripts/resolve-kiln-release.py'
+      - '.github/workflows/cross-base-magic-storage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test linked chest registration
+        run: dotnet run --project tests/cross-base-magic-storage -c Release
+      - name: Build with checksum-verified SDK
+        run: bash scripts/build.sh CrossBaseMagicStorage
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cross-base-magic-storage
+          path: |
+            bin/Release/cross-base-magic-storage-[0-9]*.zip
+            bin/Release/kiln-sdk-provenance.json
+          if-no-files-found: error
