@@ -1,0 +1,18 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.32.35">
+  <PropertyGroup>
+    <KilnModId>cross-base-magic-storage</KilnModId>
+    <KilnModName>Cross-Base Magic Storage</KilnModName>
+    <Version>0.1.2</Version>
+    <KilnApiVersion>0.2.54</KilnApiVersion>
+    <Authors>bisdat</Authors>
+    <Description>Use Magic Chests across Flame Altar bases for native crafting and building.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <KilnSide>server</KilnSide>
+    <KilnClients>kiln</KilnClients>
+    <KilnServices>Blocks;Content;Players</KilnServices>
+    <KilnGameIds>None</KilnGameIds>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
