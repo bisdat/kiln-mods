@@ -47,9 +47,9 @@ jobs:
       - name: Upload installable ZIP and SDK provenance
         uses: actions/upload-artifact@v6
         with:
-          name: noclip-toggle-0.1.2
+          name: noclip-toggle-0.1.3
           path: |
-            bin/Release/noclip-toggle-0.1.2.zip
+            bin/Release/noclip-toggle-0.1.3.zip
             bin/Release/kiln-sdk-provenance.json
           if-no-files-found: error
           retention-days: 90
