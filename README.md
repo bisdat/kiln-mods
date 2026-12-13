@@ -54,7 +54,7 @@ Standalone data-only Kiln mod v0.1.0: changes `Tool_T6_FishingRod_epic` Fishing 
 [NoClip Toggle guide](NoClipToggle/README.md) |
 [Packaging workflow](.github/workflows/noclip-toggle.yml)
 
-NoClip Toggle v0.1.2 requires Kiln 0.2.0-dev.32.9 or newer with mod API 0.2.37 compatibility. The remappable **backtick** shortcut controls Kiln's NoClip on the server tick, with HUD feedback and no routine chat notices. Kiln handles safe-position recovery and its safety notices. Multiplayer requests require Kiln's NoClip admin permission. Reset a previously saved shortcut under Kiln → Keys to use backtick. The repository owner confirmed gameplay acceptance on Kiln 0.2.0-dev.32.9.
+NoClip Toggle v0.1.3 requires Kiln 0.2.0-dev.32.38 or newer (API 0.2.57). The host chooses Levitate (default), Superman or Hover in Kiln settings. The remappable **backtick** shortcut retains Kiln’s permissions, HUD feedback and safe-position recovery. The owner confirmed in-game acceptance on Kiln 0.2.0-dev.32.38.
 
 ## Base Station Magic Storage — native production automation (test candidate)
 
