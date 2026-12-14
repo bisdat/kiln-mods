@@ -10,7 +10,7 @@ from zipfile import BadZipFile, ZipFile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("package", type=Path)
-parser.add_argument("--sdk-version", default="0.2.0-dev.32.18")
+parser.add_argument("--sdk-version", default="0.2.0-dev.33.1")
 args = parser.parse_args()
 package = args.package
 root = Path(__file__).resolve().parents[2]
@@ -26,8 +26,8 @@ expected_files = {
 }
 expected_manifest = {
     "id": "embervale-teleport",
-    "version": "0.1.10",
-    "apiVersion": "0.2.45",
+    "version": "0.1.11",
+    "apiVersion": "0.2.59",
     "side": "both",
     "clients": "none",
     "entryAssembly": "EmbervaleTeleport.dll",
@@ -35,7 +35,7 @@ expected_manifest = {
 }
 
 # The SDK's API is independent of the minimum runtime API requested by the mod.
-sdk_apis = {"0.2.0-dev.32.18": "0.2.46", "0.2.0-dev.32.23": "0.2.47"}
+sdk_apis = {"0.2.0-dev.33.1": "0.2.59", "0.2.0-dev.32.23": "0.2.47"}
 
 
 def verify_payload(archive, prefix):

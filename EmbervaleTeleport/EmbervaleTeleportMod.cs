@@ -406,7 +406,11 @@ public sealed class EmbervaleTeleportMod : Mod
         uncertain(false);
         Context.Log.Info($"Protected trip id={nonce:N}, trip={trip.Id}, outcome={move.Outcome}, reason={move.Reason}, target={move.Target}, final={move.Position}, clientConfirmed={move.ClientConfirmed}, elapsed={move.Elapsed}.");
         if (!current()) return MapActionResult.Fail("Session or authorization changed during the protected trip.");
-        return TeleportMovement.Result(move, entity, destination, Read());
+        var live = Read();
+        var result = TeleportMovement.Result(move, entity, destination, live);
+        if (!result.Ok && move.Outcome == ProtectedTeleportOutcome.Landed)
+            Context.Log.Info($"Unconfirmed landing id={nonce:N}, expected={destination}, live={live}, returnedPlayer={move.Player}, expectedPlayer={entity}.");
+        return result;
     }
 
     private static TerrainRayReply Cast(TerrainRay ray)
