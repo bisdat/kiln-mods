@@ -29,7 +29,9 @@ internal record struct KeyChord(uint VirtualKey, KeyMods Mods)
 }
 internal sealed class KeyBinding : IDisposable
 {
-    public KeyChord Key { get; set; }
+    public KeyChord KeyboardKey { get; set; }
+    public KeyChord PadKey { get; set; }
+    public KeyChord Key => KeyboardKey == default ? PadKey : KeyboardKey;
     public bool Consume { get; set; }
     public void Dispose() => KeyBindings.Row = null;
 }
@@ -41,11 +43,11 @@ internal static class KeyBindings
     public static KeyBinding Register(string id,string binding,Action? action,string label,string category)
     {
         if (Row is not null || action is not null) throw new Exception("duplicate activation handler");
-        return Row = new() { Key = Profile.GetValueOrDefault(id, KeyChord.Parse(binding)) };
+        return Row = new() { PadKey = Profile.GetValueOrDefault(id, KeyChord.Parse(binding)) };
     }
     public static bool Rebind(string id,string binding)
     {
-        Row!.Key = Profile[id] = KeyChord.Parse(binding);
+        Row!.PadKey = Profile[id] = KeyChord.Parse(binding);
         return true;
     }
 }

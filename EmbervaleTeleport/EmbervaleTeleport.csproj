@@ -1,14 +1,14 @@
-<Project Sdk="Kiln.Sdk/0.2.0-dev.32.18">
+<Project Sdk="Kiln.Sdk/0.2.0-dev.33.1">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <KilnModId>embervale-teleport</KilnModId>
     <KilnModName>Embervale Teleport</KilnModName>
-    <Version>0.1.10</Version>
+    <Version>0.1.11</Version>
     <Authors>bisdat</Authors>
     <Description>Admin-only map teleport with server-verified terrain and protected landing confirmation.</Description>
     <PackageProjectUrl>https://github.com/bisdat/kiln-mods</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <KilnApiVersion>0.2.45</KilnApiVersion>
+    <KilnApiVersion>0.2.59</KilnApiVersion>
     <KilnSide>both</KilnSide>
     <KilnClients>none</KilnClients>
     <KilnServices>Blocks;Build;Chat;Client;Combat;Map;Network;Permissions;Queries;Rules;Ui;World</KilnServices>

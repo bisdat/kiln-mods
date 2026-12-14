@@ -47,7 +47,7 @@ internal sealed class ControllerAim : IDisposable
 
     private void ReadBinding()
     {
-        var next = _binding.Key;
+        var next = _binding.PadKey;
         if (next == _chord) return;
         if (_chord.IsPad)
         {

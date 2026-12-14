@@ -1,10 +1,10 @@
-# Embervale Teleport 0.1.10
+# Embervale Teleport 0.1.11
 
-Version 0.1.9 protected landing was confirmed in hosted Bazzite/Proton gameplay on Kiln 0.2.0-dev.32.22. The original dev.32.20 test host reported protected teleport unavailable. Dev.32.20 and dev.32.19 have no managed SDK assets. The build uses the official dev.32.18 SDK (API 0.2.46) and declares minimum API 0.2.45 for protected teleportation. With the game stopped, import `embervale-teleport-0.1.10.zip` and select version 0.1.10 on the host and participating clients. Retain 0.1.9 for rollback.
+Requires Kiln 0.2.0-dev.33.1 or newer (API 0.2.59). With the game stopped, import `embervale-teleport-0.1.11.zip` and select 0.1.11 on the host and participating clients. Keep 0.1.10 for rollback.
 
 **Mouse:** Right-click for the game's normal marker, waypoint and ping actions. To teleport, point at the destination and hold **Shift + left mouse** for one second. Release early or press Escape to cancel.
 
-**Controller:** RS is active only on the foreground world map, including the map tab. In gameplay, RS passes through to skills such as Airborne Architect. Leaving the map during the countdown cancels it. Pan the map until the small aiming square sits over your destination. Press the right stick **in** (RS), hold for one second, then release. Release early or press **B** during the countdown to cancel. You can aim the square at a visible marker or empty ground. Kiln exposes mouse hover identity only, so controller aim selects ground coordinates. The square appears during controller navigation. Progress appears during the hold. To change RS, open **Kiln → Keys → Embervale Teleport → Hold to teleport on the map**, select the controller column and press your new button or chord. Release the buttons and return to the map. The new binding works immediately. Choose **Unbound** to disable controller teleport. Stay still for three seconds after moving.
+**Controller:** RS is active only on the foreground world map, including the map tab. In gameplay, RS passes through to skills such as Airborne Architect. Leaving the map during the countdown cancels it. Pan the map until the small aiming square sits over your destination. Press the right stick **in** (RS), hold for one second, then release. Release early or press **B** during the countdown to cancel. You can aim the square at a visible marker or empty ground. Kiln exposes mouse hover identity only, so controller aim selects ground coordinates. The square appears during controller navigation. Progress appears during the hold. To change RS, open **Kiln → Keys → Embervale Teleport → Hold to teleport on the map**, select the controller column and press your new button or chord. Release the buttons and return to the map. The new binding works immediately. The Controller column remains active even with a keyboard key on the same row. Choose **Unbound** in the Controller column to disable controller teleport. Stay still for three seconds after moving.
 
 ## Multiplayer compatibility
 
@@ -32,7 +32,9 @@ Kiln manages the following entries in the active profile. Restart the mod for en
 | Maximum height variation | Two cells (1 m at 0.5 m/cell) | 0.5 m |
 | Ray confirmation | One geometrically valid crossing agreeing with terrain within 0.75 m | Two on separate ticks. Both column and ray elevations must repeat within 0.25 m, with identical material and voxel. |
 
-A marker is a height hint. The host checks its footprint, requires measured terrain within 0.75 m of the recorded height and independently checks the ground ray. Both policies reject invalid coordinates, origin hits, missing support, unknown or building material, stale requests and unauthorized players. Both pass the validated landing to Kiln's protected trip with the default ground search, checkpoint, two-second settle, 30-second landing timeout and return-to-start recovery. The host waits for completion and checks the player, target, final and live positions before reporting success. Refusal, recovery and timeout keep the map open.
+A marker is a height hint. The host checks its footprint, requires measured terrain within 0.75 m of the recorded height and independently checks the ground ray. Both policies reject invalid coordinates, origin hits, missing support, unknown or building material, stale requests and unauthorized players. Both pass the validated landing to Kiln's protected trip with the default ground search, checkpoint, two-second settle, 30-second landing timeout and return-to-start recovery. The host still requires Kiln to report a client-confirmed landing for the same player and a requested target within 1 m of the verified destination.
+
+After the move, an obstacle can displace the player. The reported and live positions must each be within 4 m in 3D and 2 m vertically of the verified destination, and within 2 m of each other. These checks affect the success message and map closing only. They do not expand the terrain search or change how Kiln moves the player. Refusal, recovery and timeout keep the map open.
 
 ## Gameplay acceptance and rollback
 
@@ -44,9 +46,10 @@ A marker is a height hint. The host checks its footprint, requires measured terr
 6. Repeat flat, uneven and obstructed destinations in Balanced and Strict. Set the host radius to zero and repeat the obstruction. Turn off `closeMapOnTeleport` on the client and confirm successful travel leaves the map open. Restore your settings.
 7. With closing enabled, close and reopen the map during a submitted request. The replacement map must stay open. Try holding the controller activation through arrival, then release within five seconds. A longer hold leaves the map open. Check for a single move, normal controls and sustained arrival.
 8. Switch from mouse to controller and back. Check that only controller navigation shows the idle square and that progress disappears after cancel or submission. In Keys, use Listening to select LT, RT, LS and a shoulder chord in turn. Release it, return to the map and check the old button, the new chord, early release and B. Change the mouse modifier and the optional native menu in mod settings during the same session. Confirm your controller choice still works after leaving Settings and restarting the game. Select Unbound, restart again and check that neither RS nor the last chord starts a countdown. Restore your preferred binding in Keys.
-9. In joined play, repeat as admin and non-admin, and check 0.1.10 on both sides. A denial leaves the player and map in place. No developer commands are needed.
+9. Assign a keyboard key alongside RS on the controller row. Confirm RS still works and that the keyboard key alone cannot start a controller hold. Repeat near a tree where collision nudges the player sideways and check for one confirmed arrival and normal map closing.
+10. In joined play, repeat as admin and non-admin, and check 0.1.11 on both sides. A denial leaves the player and map in place. No developer commands are needed.
 
-On each OS, include a long trip into unloaded terrain and try a second gesture while protection is active. Record the destination, whether ground and collision were ready, and whether walking, falling and gliding return to normal. Capture the client and host logs with the request ID, outcome and client confirmation. If recovery or timeout occurs, record the final position and verify the map stays open. Windows 11 and joined-client gameplay remain unverified. To roll back, select 0.1.9 on both sides with the game stopped.
+On each OS, include a long trip into unloaded terrain and try a second gesture while protection is active. Record the destination, whether ground and collision were ready, and whether walking, falling and gliding return to normal. Capture the client and host logs with the request ID, outcome and client confirmation. If recovery or timeout occurs, record the final position and verify the map stays open. Windows 11 and joined-client gameplay remain unverified. To roll back, select 0.1.10 on both sides with the game stopped.
 
 ## Build and verification
 
@@ -55,7 +58,7 @@ From the repository root in kiln-build:
 ```bash
 dotnet run --project tests/embervale-teleport -c Release
 bash scripts/build.sh EmbervaleTeleport
-python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.10.zip
+python3 tests/embervale-teleport/verify-package.py bin/Release/embervale-teleport-0.1.11.zip
 bash .kiln-upstream/native/core/tests/test-ui-map.sh
 ```
 

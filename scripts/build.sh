@@ -17,7 +17,7 @@ case "$mod" in
     exec bash "$repo/scripts/build-compat.sh" "$mod"
     ;;
   EmbervaleTeleport)
-    export KILN_RELEASE_TAG=v0.2.0-dev.32.18
+    export KILN_RELEASE_TAG=v0.2.0-dev.33.1
     exec bash "$repo/scripts/build-compat.sh" "$mod"
     ;;
   EndlessChests)

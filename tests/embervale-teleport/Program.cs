@@ -239,6 +239,29 @@ Equal(false, Verify(arrived with { Position = default }).Ok, "different final la
 Equal(false, TeleportMovement.Result(arrived, playerId, destination, null).Ok, "missing live transform");
 Equal(false, TeleportMovement.Result(arrived, playerId, destination, ground with { X = double.NaN }).Ok, "invalid live transform");
 
+// Observed targets and final positions. Use a simulated matching server read.
+foreach (var (target, final) in new[] {
+    (new WorldPosition(3379.2, 886.2, 3621.4), new WorldPosition(3381.0, 884.6, 3623.6)),
+    (new WorldPosition(4978.0, 770.7, 5713.3), new WorldPosition(4975.9, 771.4, 5713.4)) })
+{
+    var move = arrived with { Target = target, Position = final };
+    Equal(true, TeleportMovement.Result(move, playerId, new(target.X,target.Y,target.Z),
+        new TerrainPoint(final.X,final.Y,final.Z)).Ok, "client-confirmed obstacle adjustment");
+}
+bool Adjusted(double x, double y, double liveX, double liveY) =>
+    TeleportMovement.Result(arrived with { Position = new(requested.X+x, requested.Y+y, requested.Z) },
+        playerId, destination, destination with { X=destination.X+liveX, Y=destination.Y+liveY }).Ok;
+Equal(true, Adjusted(4,0,4,0), "four metre boundary");
+Equal(true, Adjusted(0,-2,0,-2), "two metre vertical boundary");
+Equal(false, Adjusted(4.01,0,4,0), "final beyond radius");
+Equal(false, Adjusted(4,0,4.01,0), "live beyond radius");
+Equal(false, Adjusted(4,1,4,1), "combined 3D distance");
+Equal(false, Adjusted(0,2.01,0,2.01), "different elevation");
+Equal(false, Adjusted(2,0,-2,0), "live and final disagree");
+Equal(false, Adjusted(double.NaN,0,0,0), "invalid reported position");
+Equal(false, Verify(arrived with { Target = new(requested.X+1.01, requested.Y, requested.Z) }).Ok,
+    "requested target still limited to one metre");
+
 var candidate = new TerrainPoint(7937.35, 735, 1497.08);
 Equal(true, Preflight.ConfirmsSurface(candidate, candidate, 2), "repeated elevation allowed when a separate ray confirms it");
 Equal(false, Preflight.ConfirmsSurface(candidate, candidate with { Y = 737 }, 0), "reject a hit at the second ray's origin");
@@ -571,7 +594,10 @@ long padClock = 100;
 const string controllerId = "embervale-teleport.controller";
 using (var aim = new ControllerAim(true,new Logger(), () => padClock))
 {
+    KeyBindings.Row!.KeyboardKey = new KeyChord(0x54, KeyMods.Ctrl);
     KeyBindings.Rebind(controllerId,"Pad:LB+LS");
+    Equal(false, KeyBindings.Row.Key.IsPad, "keyboard has display priority in a dual binding");
+    Equal(true, KeyBindings.Row.PadKey.IsPad, "controller chord remains independent");
     PadInput.Index = 2;
     var primary = new KeyPress(0x206,KeyMods.PadLB,Controller:2);
     var buttons = PadButtons.LB | PadButtons.LS;
@@ -668,6 +694,7 @@ using (var aim = new ControllerAim(true,new Logger(), () => padClock))
     Equal<string?>(null,UiDraw.Text,"no instruction after submission");
     KeyBindings.Rebind(controllerId,"None");
     Equal(false,Press(new(0x207,Controller:2)),"live config disable");
+    Equal(false,Press(new(0x54,KeyMods.Ctrl)),"keyboard alone cannot activate controller teleport");
     KeyBindings.Rebind(controllerId,"Pad:LB+LS");
     Equal(true,ReferenceEquals(listener,KeyInput.Handler),"rebind reuses the original listener");
     Map.IsOpen=false;
